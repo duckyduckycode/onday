@@ -202,7 +202,7 @@ export async function generateSocialMontage(date: string, clips: any[]): Promise
       // Overlay captions via PNG (canvas-generated, no drawtext needed)
       const clip = clips[i];
       const captionPng = path.join(workDir, `caption_${i}.png`);
-      const hasCaption = (clip.location || (clip.nickname && clip.nickname !== 'Anonymous'));
+      const hasCaption = !!(clip.location || clip.nickname);
       if (hasCaption) {
         try {
           generateCaptionImage(clip.location || null, clip.nickname || null, captionPng);
