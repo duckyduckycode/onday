@@ -255,31 +255,31 @@ def gen_pad(chord_freqs, duration, sr):
 
     for i, freq in enumerate(chord_freqs):
         # Detune pairs for chorus width
-        detune = 1 + 0.005 * (i % 2 * 2 - 1)  # ±0.5% (wider for more presence)
+        detune = 1 + 0.003 * (i % 2 * 2 - 1)  # ±0.3% (subtle chorus, less wobble)
         # Slow vibrato
         vibrato = 1 + 0.002 * np.sin(2 * np.pi * 5.0 * t + i * 0.7)
-        wave_L = sine(freq * detune, t, 0.12) + triangle(freq * detune * 0.5, t, 0.06)
-        wave_R = sine(freq / detune, t, 0.12) + triangle(freq / detune * 0.5, t, 0.06)
+        wave_L = sine(freq * detune, t, 0.07) + triangle(freq * detune * 0.5, t, 0.03)  # softer pad
+        wave_R = sine(freq / detune, t, 0.07) + triangle(freq / detune * 0.5, t, 0.03)  # softer pad
         L += wave_L * vibrato
         R += wave_R * vibrato
 
     # Gentle lowpass for warmth (keep mids present)
-    L = lowpass(L, 3500, sr)
-    R = lowpass(R, 3500, sr)
+    L = lowpass(L, 2200, sr)  # warmer, less present
+    R = lowpass(R, 2200, sr)  # warmer, less present
 
     # Remove DC
     L = remove_dc(L)
     R = remove_dc(R)
 
     # Smooth fade in/out
-    fade = int(sr * 0.15)
+    fade = int(sr * 0.06)  # quicker fade-in
     if fade < len(L):
         L[:fade] *= np.linspace(0, 1, fade)
         R[:fade] *= np.linspace(0, 1, fade)
         L[-fade:] *= np.linspace(1, 0, fade)
         R[-fade:] *= np.linspace(1, 0, fade)
 
-    return L * 0.8, R * 0.8
+    return L * 0.5, R * 0.5  # quieter pad overall
 
 def gen_arpeggio(chord_freqs, duration, sr, pattern_len=8, beat_sec=60.0/110):
     """Broken-chord arpeggio with melodic contour.
@@ -471,7 +471,7 @@ def main():
             vt = bar_type(bar_idx)
             pad_L, pad_R = gen_pad(chord, actual_dur, sr)
             # On drop bars, reduce pad to 30% for breathing room
-            pad_vol = 0.3 if vt['drop'] else 1.0
+            pad_vol = 0.15 if vt['drop'] else 0.65  # pad under mix
             s = int(start * sr)
             e = s + len(pad_L)
             if e > n_samples:
@@ -771,7 +771,7 @@ def main():
     # Normalize to -3dB (loud and clear for video background)
     peak = max(np.max(np.abs(track_L)), np.max(np.abs(track_R)))
     if peak > 0:
-        target = 10 ** (-3 / 20)  # -3dB
+        target = 10 ** (-6 / 20)  # -6dB (quieter)
         track_L = track_L * (target / peak)
         track_R = track_R * (target / peak)
 
