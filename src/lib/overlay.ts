@@ -123,41 +123,41 @@ export function generateCaptionImage(location: string | null, nickname: string |
   ctx.textBaseline = 'top';
 
   // Position at bottom-left
-  const baseY = HEIGHT - 80;
+  const baseY = HEIGHT - 90;
 
   if (location) {
-    ctx.font = `bold 22px ${fontFamilyBold}`;
+    ctx.font = `bold 28px ${fontFamilyBold}`;
     const locWidth = ctx.measureText(location).width;
 
-    // Background pill
-    const pillX = 28;
-    const pillY = baseY - 8;
-    const pillW = locWidth + 24;
-    const pillH = 38;
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
-    roundRect(ctx, pillX, pillY, pillW, pillH, 10);
+    // Background pill with stronger opacity
+    const pillX = 24;
+    const pillY = baseY - 10;
+    const pillW = locWidth + 28;
+    const pillH = 44;
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+    roundRect(ctx, pillX, pillY, pillW, pillH, 12);
     ctx.fill();
 
-    // Location text
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
-    ctx.fillText(location, 40, pillY + 8);
+    // Location text — fully opaque white for readability
+    ctx.fillStyle = 'rgba(255, 255, 255, 1.0)';
+    ctx.fillText(location, 38, pillY + 8);
 
     // Nickname below
     if (nickname) {
-      ctx.font = `16px ${fontFamily}`;
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
-      ctx.fillText(`by ${nickname}`, 40, pillY + pillH + 6);
+      ctx.font = `18px ${fontFamily}`;
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+      ctx.fillText(`by ${nickname}`, 38, pillY + pillH + 4);
     }
   } else if (nickname) {
-    ctx.font = `16px ${fontFamily}`;
+    ctx.font = `18px ${fontFamily}`;
     const nickWidth = ctx.measureText(`by ${nickname}`).width;
 
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
-    roundRect(ctx, 28, baseY - 8, nickWidth + 24, 30, 8);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
+    roundRect(ctx, 24, baseY - 10, nickWidth + 28, 34, 8);
     ctx.fill();
 
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
-    ctx.fillText(`by ${nickname}`, 40, baseY);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+    ctx.fillText(`by ${nickname}`, 38, baseY - 2);
   }
 
   const buffer = canvas.toBuffer('image/png');

@@ -89,7 +89,7 @@ function imageToVideo(imagePath: string, outputPath: string, duration: number, f
   try {
     execSync(
       `ffmpeg -y -loop 1 -i "${imagePath}" -f lavfi -i "anullsrc=r=44100:cl=stereo" -t ${duration} ` +
-      `-vf "scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2:black,fade=t=in:st=0:d=${fadeIn},fade=t=out:st=${Math.max(0, duration - fadeOut)}:d=${fadeOut}" ` +
+      `-vf "scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2:color=black,fade=t=in:st=0:d=${fadeIn},fade=t=out:st=${Math.max(0, duration - fadeOut)}:d=${fadeOut}" ` +
       `-c:v libx264 -preset medium -crf 20 -r 30 -c:a aac -b:a 192k -ar 44100 -ac 2 -movflags +faststart "${outputPath}"`,
       { stdio: 'pipe', timeout: 30000 }
     );
@@ -174,7 +174,7 @@ export async function generateSocialMontage(date: string, clips: any[]): Promise
       const normPath = path.join(normalizedDir, `clip_${String(i).padStart(3, '0')}.mp4`);
 
       // Normalize + fade (no text — we'll overlay captions via PNG)
-      let vfilter = `scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2:black`;
+      let vfilter = `scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2:color=black`;
 
       const fadeIn = i === 0 ? 0 : 0.3;
       const fadeOut = 0.3;
@@ -213,9 +213,10 @@ export async function generateSocialMontage(date: string, clips: any[]): Promise
         const captionFadeOutStart = Math.max(0, snappedDuration - 1.5);
         // Fade the overlay alpha channel in and out, then overlay on base video
         // Also process audio through filter_complex to preserve it
+        // Note: base video must be yuva420p for overlay alpha to work properly
         execSync(
           `ffmpeg -y ${inputArgs} -i "${inputPath}" -i "${captionPng}" ` +
-          `-filter_complex "[0:v]${vfilter}[base];[1:v]format=rgba,fade=t=in:st=0:d=${captionFadeIn}:alpha=1,fade=t=out:st=${captionFadeOutStart}:d=${captionFadeOut}:alpha=1[cap];[base][cap]overlay=0:0:format=auto[vid];[0:a]${afilter}[aud]" ` +
+          `-filter_complex "[0:v]format=yuva420p,${vfilter}[base];[1:v]format=rgba,fade=t=in:st=0:d=${captionFadeIn}:alpha=1,fade=t=out:st=${captionFadeOutStart}:d=${captionFadeOut}:alpha=1[cap];[base][cap]overlay=0:0[vid];[0:a]${afilter}[aud]" ` +
           `-map "[vid]" -map "[aud]" -r 30 -c:v libx264 -preset medium -crf 20 -c:a aac -b:a 192k -ar 44100 -ac 2 -movflags +faststart "${normPath}"`,
           { stdio: 'pipe', timeout: 180000 }
         );
@@ -392,7 +393,7 @@ export async function generateSocialMontage(date: string, clips: any[]): Promise
     // 8. 9:16 story version
     execSync(
       `ffmpeg -y -i "${outputPath}" ` +
-      `-vf "scale=720:1280:force_original_aspect_ratio=decrease,pad=720:1280:(ow-iw)/2:(oh-ih)/2:black" ` +
+      `-vf "scale=720:1280:force_original_aspect_ratio=decrease,pad=720:1280:(ow-iw)/2:(oh-ih)/2:color=black" ` +
       `-c:v libx264 -preset medium -crf 20 -c:a copy -movflags +faststart "${storyPath}"`,
       { stdio: 'pipe', timeout: 120000 }
     );
