@@ -411,8 +411,28 @@ def main():
 
     total_beats = int(duration / beat_sec)
     total_loops = int(np.ceil(duration / (chord_duration * len(chords))))
+    total_bars = total_beats // 4  # number of complete 4-beat bars
+
+    # ─── Variation map: every 4th bar is a phrase end, every 8th is a section ───
+    # This drives fills, drops, and pattern changes so it's not static
+    def bar_type(bar_idx):
+        """Returns variation hints for a bar based on its position."""
+        pos_in_phrase = bar_idx % 4   # 0-3 within a 4-bar phrase
+        pos_in_section = bar_idx % 8  # 0-7 within an 8-bar section
+        is_phrase_end = pos_in_phrase == 3
+        is_section_start = pos_in_section == 0 and bar_idx > 0
+        is_section_end = pos_in_section == 7
+        is_drop = bar_idx > 0 and bar_idx % 16 == 8  # drop bar halfway through 16-bar cycle
+        return {
+            'phrase_end': is_phrase_end,
+            'section_start': is_section_start,
+            'section_end': is_section_end,
+            'drop': is_drop,
+            'bar_in_phrase': pos_in_phrase,
+        }
 
     # 1. Pad (stereo, lush) — this is the harmonic foundation
+    # Variation: soften pad on drop bars, full otherwise
     for loop in range(total_loops):
         for ci, chord in enumerate(chords):
             start = (loop * len(chords) + ci) * chord_duration
@@ -421,17 +441,22 @@ def main():
             actual_dur = min(chord_duration, duration - start)
             if actual_dur <= 0:
                 break
+            bar_idx = int(start / (beat_sec * 4))
+            vt = bar_type(bar_idx)
             pad_L, pad_R = gen_pad(chord, actual_dur, sr)
+            # On drop bars, reduce pad to 30% for breathing room
+            pad_vol = 0.3 if vt['drop'] else 1.0
             s = int(start * sr)
             e = s + len(pad_L)
             if e > n_samples:
                 pad_L = pad_L[:n_samples - s]
                 pad_R = pad_R[:n_samples - s]
                 e = n_samples
-            track_L[s:e] += pad_L
-            track_R[s:e] += pad_R
+            track_L[s:e] += pad_L * pad_vol
+            track_R[s:e] += pad_R * pad_vol
 
     # 2. Arpeggio (stereo, rhythmic) — gives it movement
+    # Variation: alternate arp pattern every other loop, skip on drop bars
     for loop in range(total_loops):
         for ci, chord in enumerate(chords):
             start = (loop * len(chords) + ci) * chord_duration
@@ -440,7 +465,14 @@ def main():
             actual_dur = min(chord_duration, duration - start)
             if actual_dur <= 0:
                 break
-            arp_L, arp_R = gen_arpeggio(chord, actual_dur, sr, beat_sec=beat_sec)
+            bar_idx = int(start / (beat_sec * 4))
+            vt = bar_type(bar_idx)
+            # Skip arpeggio on drop bars for contrast
+            if vt['drop']:
+                continue
+            # Alternate arp speed: odd loops use double-speed pattern
+            arp_beat = beat_sec / 2 if loop % 2 == 1 else beat_sec
+            arp_L, arp_R = gen_arpeggio(chord, actual_dur, sr, beat_sec=arp_beat)
             s = int(start * sr)
             e = s + len(arp_L)
             if e > n_samples:
@@ -451,6 +483,7 @@ def main():
             track_R[s:e] += arp_R
 
     # 3. Counter-melody (musical hook)
+    # Variation: only play on alternate loops and section starts
     for loop in range(total_loops):
         for ci, chord in enumerate(chords):
             start = (loop * len(chords) + ci) * chord_duration
@@ -459,6 +492,14 @@ def main():
             actual_dur = min(chord_duration, duration - start)
             if actual_dur <= 0:
                 break
+            bar_idx = int(start / (beat_sec * 4))
+            vt = bar_type(bar_idx)
+            # Play counter-melody on even loops (every other pass) and section starts
+            # Skip entirely on drop bars
+            if vt['drop']:
+                continue
+            if loop % 2 == 1 and not vt['section_start']:
+                continue
             cm_L, cm_R = gen_counter_melody(chord, actual_dur, sr, beat_sec=beat_sec)
             s = int(start * sr)
             e = s + len(cm_L)
@@ -469,13 +510,75 @@ def main():
             track_L[s:e] += cm_L
             track_R[s:e] += cm_R
 
-    # 4. Drums (kick, clap/snare, hi-hat) — pattern varies by style
+    # 4. Drums (kick, clap/snare, hi-hat) — pattern varies by style + variation
     for beat in range(total_beats):
         beat_time = beat * beat_sec
         if beat_time >= duration:
             break
 
         bar_pos = beat % 4
+        bar_idx = beat // 4
+        vt = bar_type(bar_idx)
+
+        # Drop bar: strip to just hi-hat (no kick, no clap) for contrast
+        if vt['drop']:
+            # Only play quiet hi-hat on drops
+            if style['name'] == 'float':
+                if bar_pos in [0, 2]:
+                    hh_len = min(int(sr * 0.08), n_samples - int(beat_time * sr))
+                    if hh_len > 0:
+                        t_hh = np.linspace(0, 0.08, hh_len, endpoint=False)
+                        hh = gen_hihat(t_hh, sr, open=False)
+                        s = int(beat_time * sr)
+                        e = min(s + hh_len, n_samples)
+                        track_L[s:e] += hh[:e-s] * 0.5  # quiet
+                        track_R[s:e] += hh[:e-s] * 0.5
+            elif style['name'] in ('groove', 'drive', 'cozy'):
+                # Sparse 8th notes on drop (instead of 16th)
+                for eighth in range(2):
+                    hh_time = beat_time + eighth * (beat_sec / 2)
+                    if hh_time >= duration:
+                        break
+                    hh_len = min(int(sr * 0.04), n_samples - int(hh_time * sr))
+                    if hh_len > 0:
+                        t_hh = np.linspace(0, 0.04, hh_len, endpoint=False)
+                        hh = gen_hihat(t_hh, sr, open=False)
+                        s = int(hh_time * sr)
+                        e = min(s + hh_len, n_samples)
+                        track_L[s:e] += hh[:e-s] * 1.0
+                        track_R[s:e] += hh[:e-s] * 1.0
+            else:
+                # 8th notes quiet on drop
+                for eighth in range(2):
+                    hh_time = beat_time + eighth * (beat_sec / 2)
+                    if hh_time >= duration:
+                        break
+                    hh_len = min(int(sr * 0.06), n_samples - int(hh_time * sr))
+                    if hh_len > 0:
+                        t_hh = np.linspace(0, 0.06, hh_len, endpoint=False)
+                        hh = gen_hihat(t_hh, sr, open=False)
+                        s = int(hh_time * sr)
+                        e = min(s + hh_len, n_samples)
+                        track_L[s:e] += hh[:e-s] * 1.0
+                        track_R[s:e] += hh[:e-s] * 1.0
+            continue  # Skip kick/clap on drop bars
+
+        # Phrase-end fill: last beat of 4-bar phrase gets a kick roll
+        if vt['phrase_end'] and bar_pos == 3:
+            # Quick kick triplet on the last beat (3 rapid kicks)
+            for trip in range(3):
+                trip_time = beat_time + trip * (beat_sec / 6)
+                if trip_time >= duration:
+                    break
+                kick_len = min(int(sr * 0.1), n_samples - int(trip_time * sr))
+                if kick_len > 0:
+                    t_k = np.linspace(0, 0.1, kick_len, endpoint=False)
+                    kick = gen_kick(t_k, sr) * (0.6 + 0.2 * trip)  # crescendo
+                    s = int(trip_time * sr)
+                    e = min(s + kick_len, n_samples)
+                    track_L[s:e] += kick[:e-s]
+                    track_R[s:e] += kick[:e-s]
+            continue  # Skip normal kick/clap/hat for this beat
 
         # Kick: standard 1 and 3, plus extra for 'groove' and 'drive'
         kick_beats = [0, 2]
@@ -549,6 +652,7 @@ def main():
                     track_R[s:e] += hh[:e-s] * 2.5
 
     # 5. Bass line (syncopated, follows chord root)
+    # Variation: simplify on drop bars, add ghost notes on phrase ends
     for loop in range(total_loops):
         for ci, bass_freq in enumerate(bass_notes):
             start = (loop * len(chords) + ci) * chord_duration
@@ -558,21 +662,46 @@ def main():
             if actual_dur <= 0:
                 break
 
-            # Bass pattern varies by style
-            if style['name'] in ('float', 'dream'):
+            bar_idx = int(start / (beat_sec * 4))
+            vt = bar_type(bar_idx)
+
+            # Drop bars: just root on beat 1, very sparse
+            if vt['drop']:
+                bass_note_dur = min(beat_sec * 0.6, duration - start)
+                if bass_note_dur > 0:
+                    bass_audio = gen_bass(bass_freq, bass_note_dur, sr)
+                    s = int(start * sr)
+                    e = min(s + len(bass_audio), n_samples)
+                    track_L[s:e] += bass_audio[:e-s] * 0.5  # quieter
+                    track_R[s:e] += bass_audio[:e-s] * 0.5
+                continue
+
+            # Phrase end: add a small fill/run before next chord
+            if vt['phrase_end']:
+                bass_pattern = [0, beat_sec * 1.5, beat_sec * 2.5, beat_sec * 3, beat_sec * 3.5]
+                # The last note is a leading tone — walk up to next chord's root
+                next_ci = (ci + 1) % len(bass_notes)
+                next_freq = bass_notes[next_ci]
+            elif style['name'] in ('float', 'dream'):
                 bass_pattern = [0, beat_sec * 3]  # sparse: beat 1 and beat 4
             elif style['name'] in ('groove', 'drive'):
                 bass_pattern = [0, beat_sec * 1.5, beat_sec * 2.5, beat_sec * 3.5]  # syncopated
             else:
                 bass_pattern = [0, beat_sec * 2.5, beat_sec * 3]  # standard: 1, &-of-2, 3
-            for beat_offset in bass_pattern:
+
+            for bi, beat_offset in enumerate(bass_pattern):
                 bass_start = start + beat_offset
                 if bass_start >= duration:
                     break
+                # On phrase end, last note walks toward next root
+                use_freq = bass_freq
+                if vt['phrase_end'] and bi == len(bass_pattern) - 1:
+                    # Walk halfway between current and next root
+                    use_freq = (bass_freq + next_freq) / 2
                 bass_note_dur = min(beat_sec * 0.8, duration - bass_start)
                 if bass_note_dur <= 0:
                     break
-                bass_audio = gen_bass(bass_freq, bass_note_dur, sr)
+                bass_audio = gen_bass(use_freq, bass_note_dur, sr)
                 s = int(bass_start * sr)
                 e = min(s + len(bass_audio), n_samples)
                 track_L[s:e] += bass_audio[:e-s] * 0.8
