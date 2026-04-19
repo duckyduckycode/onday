@@ -187,16 +187,14 @@ export async function generateSocialMontage(date: string, clips: any[]): Promise
 
       const normPath = path.join(normalizedDir, `clip_${String(i).padStart(3, '0')}.mp4`);
 
-      // Normalize + fade (no text — we'll overlay captions via PNG)
-      let vfilter = `scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2:color=black`;
+      // Normalize: scale+pad first, then overlay, then fade+eq (overlay must come before
+      // fade/eq because those filters strip alpha channel, breaking overlay compositing)
+      const baseFilter = `scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2:color=black`;
 
       const fadeIn = i === 0 ? 0 : 0.3;
       const fadeOut = 0.3;
       const fadeOutStart = Math.max(0, snappedDuration - fadeOut);
-      vfilter += `,fade=t=in:st=0:d=${fadeIn},fade=t=out:st=${fadeOutStart}:d=${fadeOut}`;
-
-      // Beat-synced brightness pulse: quick flash on each beat (lightweight, no re-encoding)
-      vfilter += `,eq=brightness='0.06*exp(-12*mod(t\,${beatSec.toFixed(3)}))':contrast=1.05`;
+      const postFilter = `fade=t=in:st=0:d=${fadeIn},fade=t=out:st=${fadeOutStart}:d=${fadeOut},eq=brightness='0.06*exp(-12*mod(t\,${beatSec.toFixed(3)}))':contrast=1.05`;
 
       // Overlay captions via PNG (canvas-generated, no drawtext needed)
       const clip = clips[i];
@@ -225,19 +223,18 @@ export async function generateSocialMontage(date: string, clips: any[]): Promise
         const captionFadeIn = 0.5;
         const captionFadeOut = 0.5;
         const captionFadeOutStart = Math.max(0, snappedDuration - 1.5);
-        // Fade the overlay alpha channel in and out, then overlay on base video
-        // Also process audio through filter_complex to preserve it
-        // Note: base video must be yuva420p for overlay alpha to work properly
+        // Overlay caption BEFORE fade/eq — fade and eq strip the alpha channel,
+        // breaking overlay compositing. So we do: scale+pad -> overlay -> fade+eq
         execSync(
           `ffmpeg -y ${inputArgs} -i "${inputPath}" -i "${captionPng}" ` +
-          `-filter_complex "[0:v]format=yuva420p,${vfilter}[base];[1:v]format=rgba,fade=t=in:st=0:d=${captionFadeIn}:alpha=1,fade=t=out:st=${captionFadeOutStart}:d=${captionFadeOut}:alpha=1[cap];[base][cap]overlay=0:0[vid];[0:a]${afilter}[aud]" ` +
+          `-filter_complex "[0:v]${baseFilter}[vid_scaled];[1:v]format=rgba,fade=t=in:st=0:d=${captionFadeIn}:alpha=1,fade=t=out:st=${captionFadeOutStart}:d=${captionFadeOut}:alpha=1[cap];[vid_scaled][cap]overlay=0:0[vid_cap];[vid_cap]${postFilter}[vid];[0:a]${afilter}[aud]" ` +
           `-map "[vid]" -map "[aud]" -r 30 -c:v libx264 -preset medium -crf 20 -c:a aac -b:a 192k -ar 44100 -ac 2 -movflags +faststart "${normPath}"`,
           { stdio: 'pipe', timeout: 180000 }
         );
       } else {
         execSync(
           `ffmpeg -y ${inputArgs} -i "${inputPath}" ` +
-          `-vf "${vfilter}" -af "${afilter}" ` +
+          `-vf "${baseFilter},${postFilter}" -af "${afilter}" ` +
           `-r 30 -c:v libx264 -preset medium -crf 20 -c:a aac -b:a 192k -ar 44100 -ac 2 -movflags +faststart "${normPath}"`,
           { stdio: 'pipe', timeout: 180000 }
         );
