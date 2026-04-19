@@ -90,7 +90,7 @@ function imageToVideo(imagePath: string, outputPath: string, duration: number, f
     execSync(
       `ffmpeg -y -loop 1 -i "${imagePath}" -f lavfi -i "anullsrc=r=44100:cl=stereo" -t ${duration} ` +
       `-vf "scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2:black,fade=t=in:st=0:d=${fadeIn},fade=t=out:st=${Math.max(0, duration - fadeOut)}:d=${fadeOut}" ` +
-      `-c:v libx264 -preset medium -crf 20 -r 30 -c:a aac -ar 44100 -ac 2 -movflags +faststart "${outputPath}"`,
+      `-c:v libx264 -preset medium -crf 20 -r 30 -c:a aac -b:a 192k -ar 44100 -ac 2 -movflags +faststart "${outputPath}"`,
       { stdio: 'pipe', timeout: 30000 }
     );
     return fs.existsSync(outputPath);
@@ -212,17 +212,18 @@ export async function generateSocialMontage(date: string, clips: any[]): Promise
         const captionFadeOut = 0.5;
         const captionFadeOutStart = Math.max(0, snappedDuration - 1.5);
         // Fade the overlay alpha channel in and out, then overlay on base video
+        // Also process audio through filter_complex to preserve it
         execSync(
           `ffmpeg -y ${inputArgs} -i "${inputPath}" -i "${captionPng}" ` +
-          `-filter_complex "[0:v]${vfilter}[base];[1:v]format=rgba,fade=t=in:st=0:d=${captionFadeIn}:alpha=1,fade=t=out:st=${captionFadeOutStart}:d=${captionFadeOut}:alpha=1[cap];[base][cap]overlay=0:0:format=auto[vid]" -af "${afilter}" ` +
-          `-map "[vid]" -r 30 -c:v libx264 -preset medium -crf 20 -c:a aac -ar 44100 -ac 2 -movflags +faststart "${normPath}"`,
+          `-filter_complex "[0:v]${vfilter}[base];[1:v]format=rgba,fade=t=in:st=0:d=${captionFadeIn}:alpha=1,fade=t=out:st=${captionFadeOutStart}:d=${captionFadeOut}:alpha=1[cap];[base][cap]overlay=0:0:format=auto[vid];[0:a]${afilter}[aud]" ` +
+          `-map "[vid]" -map "[aud]" -r 30 -c:v libx264 -preset medium -crf 20 -c:a aac -b:a 192k -ar 44100 -ac 2 -movflags +faststart "${normPath}"`,
           { stdio: 'pipe', timeout: 180000 }
         );
       } else {
         execSync(
           `ffmpeg -y ${inputArgs} -i "${inputPath}" ` +
           `-vf "${vfilter}" -af "${afilter}" ` +
-          `-r 30 -c:v libx264 -preset medium -crf 20 -c:a aac -ar 44100 -ac 2 -movflags +faststart "${normPath}"`,
+          `-r 30 -c:v libx264 -preset medium -crf 20 -c:a aac -b:a 192k -ar 44100 -ac 2 -movflags +faststart "${normPath}"`,
           { stdio: 'pipe', timeout: 180000 }
         );
       }
@@ -289,7 +290,7 @@ export async function generateSocialMontage(date: string, clips: any[]): Promise
           `-filter_complex "${filterComplex}" ` +
           `-map "[${lastLabel}]" -map "[${lastALabel}]" ` +
           `-c:v libx264 -preset medium -crf 20 -r 30 ` +
-          `-c:a aac -ar 44100 -ac 2 ` +
+          `-c:a aac -ar 44100 -ac 2 -b:a 192k ` +
           `-movflags +faststart "${rawConcatPath}"`,
           { stdio: 'pipe', timeout: 300000 }
         );
@@ -299,7 +300,7 @@ export async function generateSocialMontage(date: string, clips: any[]): Promise
         const concatListPath = path.join(workDir, 'concat.txt');
         fs.writeFileSync(concatListPath, normPathsList.map(p => `file '${p}'`).join('\n'));
         execSync(
-          `ffmpeg -y -f concat -safe 0 -i "${concatListPath}" -c copy -movflags +faststart "${rawConcatPath}"`,
+          `ffmpeg -y -f concat -safe 0 -i "${concatListPath}" -c:v copy -c:a aac -b:a 192k -ar 44100 -ac 2 -movflags +faststart "${rawConcatPath}"`,
           { stdio: 'pipe', timeout: 120000 }
         );
       }
@@ -333,7 +334,7 @@ export async function generateSocialMontage(date: string, clips: any[]): Promise
 
     const fullVideoPath = path.join(workDir, 'full_video.mp4');
     execSync(
-      `ffmpeg -y -f concat -safe 0 -i "${fullConcatPath}" -c copy -movflags +faststart "${fullVideoPath}"`,
+      `ffmpeg -y -f concat -safe 0 -i "${fullConcatPath}" -c:v copy -c:a aac -b:a 192k -ar 44100 -ac 2 -movflags +faststart "${fullVideoPath}"`,
       { stdio: 'pipe', timeout: 120000 }
     );
 
