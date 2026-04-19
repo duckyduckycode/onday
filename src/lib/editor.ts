@@ -14,20 +14,33 @@ const DEFAULT_BPM = 110;
 
 // Generate lo-fi beat track using Python (numpy/scipy/soundfile)
 // Falls back to ffmpeg sine-based beat if Python unavailable
-function generateBeatTrack(outputPath: string, duration: number, bpm: number): boolean {
+function generateBeatTrack(outputPath: string, duration: number, bpm: number, dateStr?: string): { success: boolean; bpm: number } {
   const pythonPath = process.env.PYTHON_PATH || '/home/linuxbrew/.linuxbrew/bin/python3';
   const scriptPath = path.join(process.cwd(), 'scripts', 'gen_beat.py');
   try {
     const wavPath = outputPath.replace(/\.m4a$/, '.wav');
+    const dateArg = dateStr ? ` "${dateStr}"` : '';
     execSync(
-      `${pythonPath} ${scriptPath} ${duration.toFixed(1)} "${wavPath}"`,
+      `${pythonPath} ${scriptPath} ${duration.toFixed(1)} "${wavPath}"${dateArg}`,
       { stdio: 'pipe', timeout: 120000 }
     );
 
     if (!fs.existsSync(wavPath) || fs.statSync(wavPath).size < 1000) {
       console.error('Python beat generation produced no output, falling back to ffmpeg');
-      return generateBeatTrackFallback(outputPath, duration, bpm);
+      const ok = generateBeatTrackFallback(outputPath, duration, bpm);
+      return { success: ok, bpm };
     }
+
+    // Read BPM from sidecar file (the style rotation may change BPM)
+    const bpmPath = wavPath.replace(/\.wav$/, '.bpm');
+    let styleBpm = bpm;
+    try {
+      if (fs.existsSync(bpmPath)) {
+        styleBpm = parseInt(fs.readFileSync(bpmPath, 'utf8').trim(), 10);
+        if (isNaN(styleBpm) || styleBpm < 60 || styleBpm > 200) styleBpm = bpm;
+        try { fs.unlinkSync(bpmPath); } catch {}
+      }
+    } catch {}
 
     // Convert WAV to M4A
     execSync(
@@ -36,10 +49,11 @@ function generateBeatTrack(outputPath: string, duration: number, bpm: number): b
     );
 
     try { fs.unlinkSync(wavPath); } catch {}
-    return fs.existsSync(outputPath) && fs.statSync(outputPath).size > 1000;
+    return { success: fs.existsSync(outputPath) && fs.statSync(outputPath).size > 1000, bpm: styleBpm };
   } catch (err) {
     console.error('Python beat generation failed, falling back to ffmpeg:', err);
-    return generateBeatTrackFallback(outputPath, duration, bpm);
+    const ok = generateBeatTrackFallback(outputPath, duration, bpm);
+    return { success: ok, bpm };
   }
 }
 
@@ -111,8 +125,8 @@ export async function generateSocialMontage(date: string, clips: any[]): Promise
   const outputPath = path.join(MONTAGES_DIR, `${date}.mp4`);
   const storyPath = path.join(MONTAGES_DIR, `${date}_story.mp4`);
 
-  const bpm = DEFAULT_BPM;
-  const beatSec = 60 / bpm;
+  let bpm = DEFAULT_BPM;
+  let beatSec = 60 / bpm;
 
   try {
     // 1. Normalize clips with fade transitions, trim to beat grid, preserve audio
@@ -357,7 +371,12 @@ export async function generateSocialMontage(date: string, clips: any[]): Promise
     }
 
     if (!hasMusic) {
-      hasMusic = generateBeatTrack(musicPath, fullDuration, bpm);
+      const beatResult = generateBeatTrack(musicPath, fullDuration, bpm, date);
+      hasMusic = beatResult.success;
+      if (beatResult.bpm !== bpm) {
+        bpm = beatResult.bpm;
+        beatSec = 60 / bpm;
+      }
     }
 
     // Ensure music file duration matches video

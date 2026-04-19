@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Generate an upbeat, musically rich beat track.
-Key of C major, 110 BPM, with proper chord theory, bass line,
-melodic hook, and energetic drum patterns.
-v2: Fixed lowpass, removed DC, proper synthesis."""
+"""Generate procedurally varied beat tracks for daily montages.
+v3: Added style rotation — different keys, BPMs, and progressions
+each day for natural variety."""
 
 import numpy as np
 import soundfile as sf
 import sys
 import os
+import hashlib
+from datetime import datetime
 
 try:
     from scipy.signal import butter, sosfilt
@@ -16,8 +17,102 @@ except ImportError:
     HAS_SCIPY = False
 
 SAMPLE_RATE = 44100
-BPM = 110
-BEAT_SEC = 60.0 / BPM
+
+# ─── Musical styles for daily rotation ───
+STYLES = [
+    {
+        'name': 'uplift',
+        'bpm': 110,
+        'chords': [
+            ['C4', 'E4', 'G4', 'B4'],     # Cmaj7
+            ['G3', 'B3', 'D4', 'F#4'],    # Gmaj7
+            ['A3', 'C4', 'E4', 'G4'],     # Am7
+            ['F3', 'A3', 'C4', 'E4'],     # Fmaj7
+        ],
+        'bass': ['C2', 'G2', 'A2', 'F2'],
+        'desc': 'I-V-vi-IV pop, bright arpeggios',
+    },
+    {
+        'name': 'dream',
+        'bpm': 88,
+        'chords': [
+            ['D4', 'F#4', 'A4', 'C#5'],   # Dmaj7
+            ['B3', 'D4', 'F#4', 'A4'],    # Bm7
+            ['G3', 'B3', 'D4', 'F#4'],    # Gmaj7
+            ['A3', 'C#4', 'E4', 'G4'],    # Amaj7
+        ],
+        'bass': ['D2', 'B1', 'G2', 'A2'],
+        'desc': 'I-vi-IV-V dreamy, slow sway',
+    },
+    {
+        'name': 'groove',
+        'bpm': 98,
+        'chords': [
+            ['E3', 'G#3', 'B3', 'D4'],    # Emaj7
+            ['C#3', 'E3', 'G#3', 'B3'],   # C#m7
+            ['A3', 'C#4', 'E4', 'G#4'],   # Amaj7
+            ['B3', 'D#4', 'F#4', 'A4'],   # Bm7
+        ],
+        'bass': ['E2', 'C#2', 'A2', 'B2'],
+        'desc': 'I-vi-IV-V warm groove, mid-tempo',
+    },
+    {
+        'name': 'float',
+        'bpm': 80,
+        'chords': [
+            ['F4', 'A4', 'C5', 'E5'],     # Fmaj7
+            ['G3', 'B3', 'D4', 'F4'],     # G7
+            ['E3', 'G#3', 'B3', 'D4'],    # Emaj7
+            ['A3', 'C4', 'E4', 'G4'],     # Am7
+        ],
+        'bass': ['F2', 'G2', 'E2', 'A2'],
+        'desc': 'IV-V-I-vi floaty, ambient',
+    },
+    {
+        'name': 'drive',
+        'bpm': 120,
+        'chords': [
+            ['A3', 'C4', 'E4', 'G4'],     # Am7
+            ['F3', 'A3', 'C4', 'E4'],     # Fmaj7
+            ['C4', 'E4', 'G4', 'B4'],     # Cmaj7
+            ['G3', 'B3', 'D4', 'F#4'],    # Gmaj7
+        ],
+        'bass': ['A2', 'F2', 'C2', 'G2'],
+        'desc': 'vi-IV-I-V minor-driven, energetic',
+    },
+    {
+        'name': 'breeze',
+        'bpm': 100,
+        'chords': [
+            ['G3', 'B3', 'D4', 'F#4'],    # Gmaj7
+            ['E3', 'G#3', 'B3', 'D4'],    # Emaj7
+            ['C4', 'E4', 'G4', 'B4'],     # Cmaj7
+            ['D4', 'F#4', 'A4', 'C#5'],   # Dmaj7
+        ],
+        'bass': ['G2', 'E2', 'C2', 'D2'],
+        'desc': 'I-vi-IV-V breezy, feel-good',
+    },
+    {
+        'name': 'sunset',
+        'bpm': 92,
+        'chords': [
+            ['B3', 'D4', 'F#4', 'A4'],    # Bm7
+            ['G3', 'B3', 'D4', 'F#4'],    # Gmaj7
+            ['D4', 'F#4', 'A4', 'C#5'],   # Dmaj7
+            ['A3', 'C#4', 'E4', 'G4'],    # Amaj7
+        ],
+        'bass': ['B2', 'G2', 'D2', 'A2'],
+        'desc': 'vi-IV-I-V sunset vibes, mellow',
+    },
+]
+
+
+def pick_style(date_str=None):
+    """Deterministically pick a style for a given date (YYYY-MM-DD)."""
+    if date_str is None:
+        date_str = datetime.now().strftime('%Y-%m-%d')
+    idx = int(hashlib.md5(date_str.encode()).hexdigest(), 16) % len(STYLES)
+    return STYLES[idx]
 
 # ─── Note helpers ───
 def note_freq(note_str):
@@ -163,13 +258,13 @@ def gen_pad(chord_freqs, duration, sr):
 
     return L * 0.8, R * 0.8
 
-def gen_arpeggio(chord_freqs, duration, sr, pattern_len=8):
+def gen_arpeggio(chord_freqs, duration, sr, pattern_len=8, beat_sec=60.0/110):
     """Bright arpeggio pattern — rhythmic and melodic."""
     t_total = np.linspace(0, duration, int(sr * duration), endpoint=False)
     L = np.zeros_like(t_total)
     R = np.zeros_like(t_total)
 
-    note_dur = BEAT_SEC / 2  # 8th note arpeggios
+    note_dur = beat_sec / 2  # 8th note arpeggios
     n_notes = int(duration / note_dur)
 
     for n in range(n_notes):
@@ -214,24 +309,24 @@ def gen_arpeggio(chord_freqs, duration, sr, pattern_len=8):
 
     return L, R
 
-def gen_counter_melody(chord_freqs, duration, sr):
+def gen_counter_melody(chord_freqs, duration, sr, beat_sec=60.0/110):
     """Melodic hook that plays on beats 2 and 4 of each bar."""
     t_total = np.linspace(0, duration, int(sr * duration), endpoint=False)
     L = np.zeros_like(t_total)
     R = np.zeros_like(t_total)
 
-    total_bars = int(duration / (BEAT_SEC * 4))
+    total_bars = int(duration / (beat_sec * 4))
 
     for bar in range(total_bars):
         chord_idx = bar % len(chord_freqs) if isinstance(chord_freqs, list) else bar % 4
         
         # Play a melodic phrase on beats 2 and 4
         for beat_offset in [1, 3]:
-            start_time = bar * BEAT_SEC * 4 + beat_offset * BEAT_SEC
+            start_time = bar * beat_sec * 4 + beat_offset * beat_sec
             if start_time >= duration:
                 break
 
-            melody_dur = BEAT_SEC * 0.6
+            melody_dur = beat_sec * 0.6
             note_len = min(int(sr * melody_dur), int((duration - start_time) * sr))
             if note_len <= 0:
                 continue
@@ -266,30 +361,32 @@ def gen_counter_melody(chord_freqs, duration, sr):
 
 def main():
     if len(sys.argv) < 3:
-        print("Usage: gen_beat.py <duration_seconds> <output_path>")
+        print("Usage: gen_beat.py <duration_seconds> <output_path> [YYYY-MM-DD]")
         sys.exit(1)
 
     duration = float(sys.argv[1])
     output_path = sys.argv[2]
+    date_str = sys.argv[3] if len(sys.argv) > 3 else None
+
+    style = pick_style(date_str)
+    bpm = style['bpm']
+    beat_sec = 60.0 / bpm
+
+    print(f"Style: {style['name']} ({style['desc']}) — {bpm} BPM")
+
     sr = SAMPLE_RATE
     n_samples = int(sr * duration)
 
-    # ─── Chord progression (C major, upbeat pop) ───
-    # I - V - vi - IV (most popular pop progression)
-    chords = [
-        [note_freq('C4'), note_freq('E4'), note_freq('G4'), note_freq('B4')],    # Cmaj7
-        [note_freq('G3'), note_freq('B3'), note_freq('D4'), note_freq('F#4')],   # Gmaj7
-        [note_freq('A3'), note_freq('C4'), note_freq('E4'), note_freq('G4')],    # Am7
-        [note_freq('F3'), note_freq('A3'), note_freq('C4'), note_freq('E4')],    # Fmaj7
-    ]
-
-    bass_notes = [note_freq('C2'), note_freq('G2'), note_freq('A2'), note_freq('F2')]
-    chord_duration = BEAT_SEC * 4  # 1 bar per chord
+    # ─── Build chords from style ───
+    chords = [[note_freq(n) for n in chord] for chord in style['chords']]
+    bass_notes = [note_freq(n) for n in style['bass']]
+    chord_duration = beat_sec * 4  # 1 bar per chord
 
     # ─── Build stereo track ───
     track_L = np.zeros(n_samples)
     track_R = np.zeros(n_samples)
 
+    total_beats = int(duration / beat_sec)
     total_loops = int(np.ceil(duration / (chord_duration * len(chords))))
 
     # 1. Pad (stereo, lush) — this is the harmonic foundation
@@ -320,7 +417,7 @@ def main():
             actual_dur = min(chord_duration, duration - start)
             if actual_dur <= 0:
                 break
-            arp_L, arp_R = gen_arpeggio(chord, actual_dur, sr)
+            arp_L, arp_R = gen_arpeggio(chord, actual_dur, sr, beat_sec=beat_sec)
             s = int(start * sr)
             e = s + len(arp_L)
             if e > n_samples:
@@ -339,7 +436,7 @@ def main():
             actual_dur = min(chord_duration, duration - start)
             if actual_dur <= 0:
                 break
-            cm_L, cm_R = gen_counter_melody(chord, actual_dur, sr)
+            cm_L, cm_R = gen_counter_melody(chord, actual_dur, sr, beat_sec=beat_sec)
             s = int(start * sr)
             e = s + len(cm_L)
             if e > n_samples:
@@ -349,17 +446,19 @@ def main():
             track_L[s:e] += cm_L
             track_R[s:e] += cm_R
 
-    # 4. Drums (kick, clap/snare, hi-hat)
-    total_beats = int(duration / BEAT_SEC)
+    # 4. Drums (kick, clap/snare, hi-hat) — pattern varies by style
     for beat in range(total_beats):
-        beat_time = beat * BEAT_SEC
+        beat_time = beat * beat_sec
         if beat_time >= duration:
             break
 
         bar_pos = beat % 4
 
-        # Kick on 1 and 3
-        if bar_pos in [0, 2]:
+        # Kick: all styles get 1 and 3, 'drive' adds 8th-note kicks on &-of-2
+        kick_beats = [0, 2]
+        if style['name'] == 'drive' and bar_pos == 1:
+            kick_beats.append(0)  # extra kick on beat 2 for drive
+        if bar_pos in kick_beats or (style['name'] == 'drive' and bar_pos == 1):
             kick_len = min(int(sr * 0.2), n_samples - int(beat_time * sr))
             if kick_len > 0:
                 t_k = np.linspace(0, 0.2, kick_len, endpoint=False)
@@ -369,8 +468,8 @@ def main():
                 track_L[s:e] += kick[:e-s]
                 track_R[s:e] += kick[:e-s]
 
-        # Clap on 2 and 4
-        if bar_pos in [1, 3]:
+        # Clap on 2 and 4 (skip on 'float' and 'dream' for softer feel)
+        if bar_pos in [1, 3] and style['name'] not in ('float', 'dream'):
             clap_len = min(int(sr * 0.12), n_samples - int(beat_time * sr))
             if clap_len > 0:
                 t_c = np.linspace(0, 0.12, clap_len, endpoint=False)
@@ -380,20 +479,51 @@ def main():
                 track_L[s:e] += clap[:e-s] * 1.2
                 track_R[s:e] += clap[:e-s] * 1.2
 
-        # Hi-hat on every 8th note
-        for eighth in range(2):
-            hh_time = beat_time + eighth * (BEAT_SEC / 2)
-            if hh_time >= duration:
-                break
-            is_open = eighth == 1 and bar_pos in [1, 3]
-            hh_len = min(int(sr * (0.12 if is_open else 0.06)), n_samples - int(hh_time * sr))
-            if hh_len > 0:
-                t_hh = np.linspace(0, 0.12 if is_open else 0.06, hh_len, endpoint=False)
-                hh = gen_hihat(t_hh, sr, open=is_open)
-                s = int(hh_time * sr)
-                e = min(s + hh_len, n_samples)
-                track_L[s:e] += hh[:e-s] * 2.5
-                track_R[s:e] += hh[:e-s] * 2.5
+        # Hi-hat: 8th notes for most, 16th for 'groove' and 'drive', quarter for 'float'
+        if style['name'] == 'float':
+            # Quarter-note hi-hats only
+            if bar_pos in [0, 2]:
+                hh_len = min(int(sr * 0.1), n_samples - int(beat_time * sr))
+                if hh_len > 0:
+                    t_hh = np.linspace(0, 0.1, hh_len, endpoint=False)
+                    hh = gen_hihat(t_hh, sr, open=False)
+                    s = int(beat_time * sr)
+                    e = min(s + hh_len, n_samples)
+                    track_L[s:e] += hh[:e-s] * 1.5
+                    track_R[s:e] += hh[:e-s] * 1.5
+        elif style['name'] in ('groove', 'drive'):
+            # 16th notes (4 per beat)
+            for sixteenth in range(4):
+                hh_time = beat_time + sixteenth * (beat_sec / 4)
+                if hh_time >= duration:
+                    break
+                is_open = sixteenth == 3 and bar_pos in [1, 3]
+                hh_dur = 0.12 if is_open else 0.04
+                hh_len = min(int(sr * hh_dur), n_samples - int(hh_time * sr))
+                if hh_len > 0:
+                    t_hh = np.linspace(0, hh_dur, hh_len, endpoint=False)
+                    hh = gen_hihat(t_hh, sr, open=is_open)
+                    s = int(hh_time * sr)
+                    e = min(s + hh_len, n_samples)
+                    vol = 2.0 if sixteenth % 2 == 0 else 1.0  # accent downbeats
+                    track_L[s:e] += hh[:e-s] * vol
+                    track_R[s:e] += hh[:e-s] * vol
+        else:
+            # 8th notes (standard)
+            for eighth in range(2):
+                hh_time = beat_time + eighth * (beat_sec / 2)
+                if hh_time >= duration:
+                    break
+                is_open = eighth == 1 and bar_pos in [1, 3]
+                hh_dur = 0.12 if is_open else 0.06
+                hh_len = min(int(sr * hh_dur), n_samples - int(hh_time * sr))
+                if hh_len > 0:
+                    t_hh = np.linspace(0, hh_dur, hh_len, endpoint=False)
+                    hh = gen_hihat(t_hh, sr, open=is_open)
+                    s = int(hh_time * sr)
+                    e = min(s + hh_len, n_samples)
+                    track_L[s:e] += hh[:e-s] * 2.5
+                    track_R[s:e] += hh[:e-s] * 2.5
 
     # 5. Bass line (syncopated, follows chord root)
     for loop in range(total_loops):
@@ -405,12 +535,18 @@ def main():
             if actual_dur <= 0:
                 break
 
-            # Bass on beat 1, "and of 2", and beat 3 (driving pattern)
-            for beat_offset in [0, BEAT_SEC * 2.5, BEAT_SEC * 3]:
+            # Bass pattern varies by style
+            if style['name'] in ('float', 'dream'):
+                bass_pattern = [0, beat_sec * 3]  # sparse: beat 1 and beat 4
+            elif style['name'] == 'groove':
+                bass_pattern = [0, beat_sec * 1.5, beat_sec * 2.5, beat_sec * 3.5]  # syncopated
+            else:
+                bass_pattern = [0, beat_sec * 2.5, beat_sec * 3]  # standard: 1, &-of-2, 3
+            for beat_offset in bass_pattern:
                 bass_start = start + beat_offset
                 if bass_start >= duration:
                     break
-                bass_note_dur = min(BEAT_SEC * 0.8, duration - bass_start)
+                bass_note_dur = min(beat_sec * 0.8, duration - bass_start)
                 if bass_note_dur <= 0:
                     break
                 bass_audio = gen_bass(bass_freq, bass_note_dur, sr)
@@ -454,7 +590,11 @@ def main():
     stereo = np.column_stack([track_L, track_R])
     os.makedirs(os.path.dirname(output_path) or '.', exist_ok=True)
     sf.write(output_path, stereo, sr, subtype='PCM_16')
-    print(f"Generated {duration:.1f}s upbeat beat track at {BPM} BPM -> {output_path}")
+    # Write BPM to a sidecar file so the editor can read it
+    bpm_path = output_path.replace('.wav', '.bpm')
+    with open(bpm_path, 'w') as f:
+        f.write(str(bpm))
+    print(f"Generated {duration:.1f}s '{style['name']}' beat track at {bpm} BPM -> {output_path}")
 
 if __name__ == '__main__':
     main()
