@@ -126,38 +126,67 @@ export function generateCaptionImage(location: string | null, nickname: string |
   const baseY = HEIGHT - 90;
 
   if (location) {
-    ctx.font = `bold 28px ${fontFamilyBold}`;
+    ctx.font = `bold 32px ${fontFamilyBold}`;
     const locWidth = ctx.measureText(location).width;
 
-    // Background pill with stronger opacity
+    // Background pill with stronger opacity + blur effect
     const pillX = 24;
-    const pillY = baseY - 10;
-    const pillW = locWidth + 28;
-    const pillH = 44;
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+    const pillY = baseY - 12;
+    const pillW = locWidth + 36;
+    const pillH = 50;
+    // Double pill: outer glow + inner dark
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+    roundRect(ctx, pillX - 2, pillY - 2, pillW + 4, pillH + 4, 14);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.75)';
     roundRect(ctx, pillX, pillY, pillW, pillH, 12);
     ctx.fill();
 
+    // Text shadow for extra readability on bright backgrounds
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.6)';
+    ctx.shadowBlur = 4;
+    ctx.shadowOffsetX = 1;
+    ctx.shadowOffsetY = 1;
+
     // Location text — fully opaque white for readability
     ctx.fillStyle = 'rgba(255, 255, 255, 1.0)';
-    ctx.fillText(location, 38, pillY + 8);
+    ctx.fillText(location, 42, pillY + 10);
 
     // Nickname below
     if (nickname) {
-      ctx.font = `18px ${fontFamily}`;
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
-      ctx.fillText(`by ${nickname}`, 38, pillY + pillH + 4);
+      ctx.font = `20px ${fontFamily}`;
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+      ctx.fillText(`by ${nickname}`, 42, pillY + pillH + 6);
     }
+
+    // Reset shadow
+    ctx.shadowColor = 'transparent';
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 0;
   } else if (nickname) {
-    ctx.font = `18px ${fontFamily}`;
+    ctx.font = `22px ${fontFamily}`;
     const nickWidth = ctx.measureText(`by ${nickname}`).width;
 
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
-    roundRect(ctx, 24, baseY - 10, nickWidth + 28, 34, 8);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+    roundRect(ctx, 22, baseY - 12, nickWidth + 32, 40, 10);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.75)';
+    roundRect(ctx, 24, baseY - 10, nickWidth + 28, 36, 8);
     ctx.fill();
 
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.6)';
+    ctx.shadowBlur = 4;
+    ctx.shadowOffsetX = 1;
+    ctx.shadowOffsetY = 1;
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
     ctx.fillText(`by ${nickname}`, 38, baseY - 2);
+
+    ctx.shadowColor = 'transparent';
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 0;
   }
 
   const buffer = canvas.toBuffer('image/png');

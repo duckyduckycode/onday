@@ -10,7 +10,7 @@ function formatTime(seconds: number): string {
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 
-export default function MontagePlayer({ date, clipCount }: { date: string; clipCount: number }) {
+export default function MontagePlayer({ date, clipCount, ver }: { date: string; clipCount: number; ver?: string }) {
   const [playing, setPlaying] = useState(false);
   const [format, setFormat] = useState<'landscape' | 'story'>('landscape');
   const [currentTime, setCurrentTime] = useState(0);
@@ -37,7 +37,9 @@ export default function MontagePlayer({ date, clipCount }: { date: string; clipC
     year: 'numeric',
   });
 
-  const videoSrc = format === 'story' ? `/api/serve/story/${date}` : `/api/serve/montage/${date}`;
+  // Cache-bust with ver param when montage is regenerated
+  const baseSrc = format === 'story' ? `/api/serve/story/${date}` : `/api/serve/montage/${date}`;
+  const videoSrc = ver ? `${baseSrc}?v=${ver}` : baseSrc;
 
   // Update time and buffered progress
   useEffect(() => {

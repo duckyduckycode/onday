@@ -52,7 +52,7 @@ export default async function Home() {
 
           {/* Today's Montage */}
           {montage && clips.length > 0 ? (
-            <MontagePlayer date={today} clipCount={clips.length} />
+            <MontagePlayer date={today} clipCount={clips.length} ver={montage?.generated_at} />
           ) : clips.length > 0 ? (
             <div className="flex flex-col items-center justify-center rounded-[28px] border border-white/[0.06] bg-white/[0.02] py-16">
               <div className="flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-br from-[#FF6B6B]/15 to-[#FF8A65]/15 border border-[#FF6B6B]/15 mb-5 animate-pulse">

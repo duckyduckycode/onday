@@ -48,7 +48,7 @@ export default async function DayPage({ params }: { params: Promise<{ date: stri
         {/* Montage */}
         {montage && (
           <section className="mb-12">
-            <MontagePlayer date={date} clipCount={clips.length} />
+            <MontagePlayer date={date} clipCount={clips.length} ver={montage?.generated_at} />
           </section>
         )}
 
