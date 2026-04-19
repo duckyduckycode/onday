@@ -103,7 +103,7 @@ function imageToVideo(imagePath: string, outputPath: string, duration: number, f
   try {
     execSync(
       `ffmpeg -y -loop 1 -i "${imagePath}" -f lavfi -i "anullsrc=r=44100:cl=stereo" -t ${duration} ` +
-      `-vf "scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2:color=black,fade=t=in:st=0:d=${fadeIn},fade=t=out:st=${Math.max(0, duration - fadeOut)}:d=${fadeOut}" ` +
+      `-vf "scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2:color=black,format=yuv420p,fade=t=in:st=0:d=${fadeIn},fade=t=out:st=${Math.max(0, duration - fadeOut)}:d=${fadeOut}" ` +
       `-c:v libx264 -preset medium -crf 20 -r 30 -c:a aac -b:a 192k -ar 44100 -ac 2 -movflags +faststart "${outputPath}"`,
       { stdio: 'pipe', timeout: 30000 }
     );
@@ -194,12 +194,15 @@ export async function generateSocialMontage(date: string, clips: any[]): Promise
       const fadeIn = i === 0 ? 0 : 0.3;
       const fadeOut = 0.3;
       const fadeOutStart = Math.max(0, snappedDuration - fadeOut);
-      const postFilter = `fade=t=in:st=0:d=${fadeIn},fade=t=out:st=${fadeOutStart}:d=${fadeOut},eq=brightness='0.06*exp(-12*mod(t\,${beatSec.toFixed(3)}))':contrast=1.05`;
+      // Note: fade=t=in:st=0:d=0 is NOT a no-op in ffmpeg — it causes a gradual
+      // fade-in from black. For the first clip, omit fade-in entirely.
+      const fadeInFilter = fadeIn > 0 ? `fade=t=in:st=0:d=${fadeIn},` : '';
+      const postFilter = `${fadeInFilter}fade=t=out:st=${fadeOutStart}:d=${fadeOut},eq=brightness='0.06*exp(-12*mod(t\,${beatSec.toFixed(3)}))':contrast=1.05`;
 
       // Overlay captions via PNG (canvas-generated, no drawtext needed)
       const clip = clips[i];
       const captionPng = path.join(workDir, `caption_${i}.png`);
-      const hasCaption = (clip.location || clip.nickname);
+      const hasCaption = (clip.location || (clip.nickname && clip.nickname !== 'Anonymous'));
       if (hasCaption) {
         try {
           generateCaptionImage(clip.location || null, clip.nickname || null, captionPng);
@@ -218,16 +221,15 @@ export async function generateSocialMontage(date: string, clips: any[]): Promise
         inputArgs = `-ss ${trimStart.toFixed(3)} -t ${snappedDuration.toFixed(3)}`;
       }
 
-      // Build ffmpeg command — use overlay filter for caption PNGs with fade in/out
+      // Build ffmpeg command — use overlay filter for caption PNGs
+      // Note: We do NOT apply fade to the caption overlay input because
+      // ffmpeg's fade=alpha=1 on a static image breaks overlay compositing.
+      // The video's own fade-in/out already fades the caption since overlay
+      // happens before fade in the filter chain.
       if (hasCaption && fs.existsSync(captionPng)) {
-        const captionFadeIn = 0.5;
-        const captionFadeOut = 0.5;
-        const captionFadeOutStart = Math.max(0, snappedDuration - 1.5);
-        // Overlay caption BEFORE fade/eq — fade and eq strip the alpha channel,
-        // breaking overlay compositing. So we do: scale+pad -> overlay -> fade+eq
         execSync(
           `ffmpeg -y ${inputArgs} -i "${inputPath}" -i "${captionPng}" ` +
-          `-filter_complex "[0:v]${baseFilter}[vid_scaled];[1:v]format=rgba,fade=t=in:st=0:d=${captionFadeIn}:alpha=1,fade=t=out:st=${captionFadeOutStart}:d=${captionFadeOut}:alpha=1[cap];[vid_scaled][cap]overlay=0:0[vid_cap];[vid_cap]${postFilter}[vid];[0:a]${afilter}[aud]" ` +
+          `-filter_complex "[0:v]${baseFilter}[vid_scaled];[1:v]format=rgba[cap];[vid_scaled][cap]overlay=0:0[vid_cap];[vid_cap]${postFilter}[vid];[0:a]${afilter}[aud]" ` +
           `-map "[vid]" -map "[aud]" -r 30 -c:v libx264 -preset medium -crf 20 -c:a aac -b:a 192k -ar 44100 -ac 2 -movflags +faststart "${normPath}"`,
           { stdio: 'pipe', timeout: 180000 }
         );

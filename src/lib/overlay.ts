@@ -110,11 +110,18 @@ export function generateOutroImage(outputPath: string): boolean {
 }
 
 export function generateCaptionImage(location: string | null, nickname: string | null, outputPath: string): boolean {
-  // Create a transparent PNG at video resolution for overlay
+  // Skip captions with no meaningful info ("Anonymous" with no location adds no value)
+  if (!location && (!nickname || nickname === 'Anonymous')) {
+    // Write a fully transparent PNG (no caption overlay)
+    const canvas = createCanvas(WIDTH, HEIGHT);
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, WIDTH, HEIGHT);
+    fs.writeFileSync(outputPath, canvas.toBuffer('image/png'));
+    return true;
+  }
+
   const canvas = createCanvas(WIDTH, HEIGHT);
   const ctx = canvas.getContext('2d');
-
-  // Fully transparent background
   ctx.clearRect(0, 0, WIDTH, HEIGHT);
 
   const fontFamily = hasFont ? 'CustomRegular' : 'sans-serif';
@@ -122,72 +129,50 @@ export function generateCaptionImage(location: string | null, nickname: string |
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
 
-  // Position at bottom-left
-  const baseY = HEIGHT - 90;
+  // Draw a solid gradient bar at the bottom for guaranteed contrast
+  const barH = location ? 90 : 60;
+  const barY = HEIGHT - barH;
+  const gradient = ctx.createLinearGradient(0, barY, 0, HEIGHT);
+  gradient.addColorStop(0, 'rgba(0, 0, 0, 0)');
+  gradient.addColorStop(0.15, 'rgba(0, 0, 0, 0.5)');
+  gradient.addColorStop(0.4, 'rgba(0, 0, 0, 0.8)');
+  gradient.addColorStop(1, 'rgba(0, 0, 0, 0.9)');
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, barY, WIDTH, barH);
+
+  // Text position: 24px from left, near bottom of bar
+  const textX = 28;
+
+  // Strong drop shadow for all text
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.8)';
+  ctx.shadowBlur = 6;
+  ctx.shadowOffsetX = 2;
+  ctx.shadowOffsetY = 2;
 
   if (location) {
-    ctx.font = `bold 32px ${fontFamilyBold}`;
-    const locWidth = ctx.measureText(location).width;
+    // Location: large bold text
+    ctx.font = `bold 36px ${fontFamilyBold}`;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(location, textX, HEIGHT - (nickname ? 72 : 52));
 
-    // Background pill with stronger opacity + blur effect
-    const pillX = 24;
-    const pillY = baseY - 12;
-    const pillW = locWidth + 36;
-    const pillH = 50;
-    // Double pill: outer glow + inner dark
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
-    roundRect(ctx, pillX - 2, pillY - 2, pillW + 4, pillH + 4, 14);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.75)';
-    roundRect(ctx, pillX, pillY, pillW, pillH, 12);
-    ctx.fill();
-
-    // Text shadow for extra readability on bright backgrounds
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.6)';
-    ctx.shadowBlur = 4;
-    ctx.shadowOffsetX = 1;
-    ctx.shadowOffsetY = 1;
-
-    // Location text — fully opaque white for readability
-    ctx.fillStyle = 'rgba(255, 255, 255, 1.0)';
-    ctx.fillText(location, 42, pillY + 10);
-
-    // Nickname below
+    // Nickname below location
     if (nickname) {
-      ctx.font = `20px ${fontFamily}`;
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
-      ctx.fillText(`by ${nickname}`, 42, pillY + pillH + 6);
+      ctx.font = `24px ${fontFamily}`;
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+      ctx.fillText(`by ${nickname}`, textX, HEIGHT - 38);
     }
-
-    // Reset shadow
-    ctx.shadowColor = 'transparent';
-    ctx.shadowBlur = 0;
-    ctx.shadowOffsetX = 0;
-    ctx.shadowOffsetY = 0;
   } else if (nickname) {
-    ctx.font = `22px ${fontFamily}`;
-    const nickWidth = ctx.measureText(`by ${nickname}`).width;
-
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
-    roundRect(ctx, 22, baseY - 12, nickWidth + 32, 40, 10);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.75)';
-    roundRect(ctx, 24, baseY - 10, nickWidth + 28, 36, 8);
-    ctx.fill();
-
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.6)';
-    ctx.shadowBlur = 4;
-    ctx.shadowOffsetX = 1;
-    ctx.shadowOffsetY = 1;
-
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
-    ctx.fillText(`by ${nickname}`, 38, baseY - 2);
-
-    ctx.shadowColor = 'transparent';
-    ctx.shadowBlur = 0;
-    ctx.shadowOffsetX = 0;
-    ctx.shadowOffsetY = 0;
+    // Nickname only (non-Anonymous)
+    ctx.font = `bold 28px ${fontFamilyBold}`;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(`by ${nickname}`, textX, HEIGHT - 46);
   }
+
+  // Reset shadow
+  ctx.shadowColor = 'transparent';
+  ctx.shadowBlur = 0;
+  ctx.shadowOffsetX = 0;
+  ctx.shadowOffsetY = 0;
 
   const buffer = canvas.toBuffer('image/png');
   fs.writeFileSync(outputPath, buffer);
