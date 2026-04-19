@@ -129,7 +129,7 @@ export default function MontagePlayer({ date, clipCount, ver }: { date: string; 
     setCurrentTime(time);
   }, []);
 
-  // Progress bar mouse handling
+  // Progress bar mouse/touch handling
   const handleProgressMouseDown = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
     e.preventDefault();
     e.stopPropagation();
@@ -147,11 +147,36 @@ export default function MontagePlayer({ date, clipCount, ver }: { date: string; 
       seekingRef.current = false;
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
-      // Re-show controls briefly after seek
       showControlsTemporarily();
     };
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', onUp);
+  }, [getSeekFraction, seekTo, showControlsTemporarily]);
+
+  // Touch support for mobile
+  const handleProgressTouchStart = useCallback((e: React.TouchEvent<HTMLDivElement>) => {
+    e.stopPropagation();
+    seekingRef.current = true;
+
+    const touch = e.touches[0];
+    const fraction = getSeekFraction(touch.clientX);
+    seekTo(fraction);
+
+    const onMove = (ev: TouchEvent) => {
+      const t = ev.touches[0];
+      const f = getSeekFraction(t.clientX);
+      seekTo(f);
+    };
+    const onEnd = () => {
+      seekingRef.current = false;
+      window.removeEventListener('touchmove', onMove);
+      window.removeEventListener('touchend', onEnd);
+      window.removeEventListener('touchcancel', onEnd);
+      showControlsTemporarily();
+    };
+    window.addEventListener('touchmove', onMove, { passive: false });
+    window.addEventListener('touchend', onEnd);
+    window.addEventListener('touchcancel', onEnd);
   }, [getSeekFraction, seekTo, showControlsTemporarily]);
 
   // Toggle play
@@ -263,6 +288,8 @@ export default function MontagePlayer({ date, clipCount, ver }: { date: string; 
                 ref={progressRef}
                 className="group relative h-5 flex items-center cursor-pointer mb-2"
                 onMouseDown={handleProgressMouseDown}
+                onTouchStart={handleProgressTouchStart}
+                onClick={(e) => e.stopPropagation()}
               >
                 {/* Track background */}
                 <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-1 rounded-full bg-white/15 group-hover:h-1.5 transition-all" />
