@@ -41,6 +41,14 @@ export default function MontagePlayer({ date, clipCount, ver }: { date: string; 
   const baseSrc = format === 'story' ? `/api/serve/story/${date}` : `/api/serve/montage/${date}`;
   const videoSrc = ver ? `${baseSrc}?v=${ver}` : baseSrc;
 
+  // Reset state when video source changes (must run BEFORE binding effect)
+  useEffect(() => {
+    setCurrentTime(0);
+    durationRef.current = 0;
+    setBuffered(0);
+    setPlaying(false);
+  }, [videoSrc]);
+
   // Update time and buffered progress
   useEffect(() => {
     const video = videoRef.current;
@@ -76,6 +84,16 @@ export default function MontagePlayer({ date, clipCount, ver }: { date: string; 
     video.addEventListener('play', onPlay);
     video.addEventListener('pause', onPause);
 
+    // Sync: if video already loaded metadata before listeners were attached,
+    // read duration directly (race condition with cached/fast-loading videos)
+    if (video.duration && isFinite(video.duration)) {
+      setDuration(video.duration);
+      durationRef.current = video.duration;
+    }
+    if (video.buffered.length > 0) {
+      setBuffered(video.buffered.end(video.buffered.length - 1));
+    }
+
     return () => {
       video.removeEventListener('timeupdate', onTimeUpdate);
       video.removeEventListener('durationchange', onDurationChange);
@@ -85,14 +103,6 @@ export default function MontagePlayer({ date, clipCount, ver }: { date: string; 
       video.removeEventListener('pause', onPause);
     };
   }, [videoSrc]); // Only re-bind when src changes
-
-  // Reset state when video source changes
-  useEffect(() => {
-    setCurrentTime(0);
-    setDuration(0);
-    setBuffered(0);
-    setPlaying(false);
-  }, [videoSrc]);
 
   // Auto-hide controls when playing
   const showControlsTemporarily = useCallback(() => {
