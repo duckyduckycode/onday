@@ -408,10 +408,11 @@ export async function generateSocialMontage(date: string, clips: any[]): Promise
       fs.cpSync(fullVideoPath, outputPath);
     }
 
-    // 8. 9:16 story version
+    // 8. 9:16 story version — crop to fill screen (no black bars)
+    // Scale height to 1280, then crop width to 720 centered
     execSync(
       `ffmpeg -y -i "${outputPath}" ` +
-      `-vf "scale=720:1280:force_original_aspect_ratio=decrease,pad=720:1280:(ow-iw)/2:(oh-ih)/2:color=black" ` +
+      `-vf "scale=-2:1280,crop=720:1280:(iw-720)/2:0" ` +
       `-c:v libx264 -preset medium -crf 20 -c:a copy -movflags +faststart "${storyPath}"`,
       { stdio: 'pipe', timeout: 120000 }
     );
