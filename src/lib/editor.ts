@@ -376,9 +376,11 @@ export async function generateSocialMontage(date: string, clips: any[]): Promise
 
     // 7. Mix video + original audio + music
     if (hasMusic) {
+      // Boost quiet clip audio (+6dB, volume=2) so ambient sound is present,
+      // keep beat track at full volume so music is clearly audible
       execSync(
         `ffmpeg -y -i "${fullVideoPath}" -i "${musicPath}" ` +
-        `-filter_complex "[0:a]volume=1.0[orig];[1:a]volume=0.7[bg];[orig][bg]amix=inputs=2:duration=shortest:dropout_transition=3:normalize=0[out]" ` +
+        `-filter_complex "[0:a]volume=2.0[orig];[1:a]volume=1.0[bg];[orig][bg]amix=inputs=2:duration=shortest:dropout_transition=3:normalize=0[out]" ` +
         `-map 0:v -map "[out]" -shortest -c:v copy -c:a aac -ar 44100 -ac 2 -b:a 192k -movflags +faststart "${outputPath}"`,
         { stdio: 'pipe', timeout: 120000 }
       );
