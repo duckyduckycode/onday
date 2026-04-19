@@ -282,28 +282,44 @@ def gen_pad(chord_freqs, duration, sr):
     return L * 0.8, R * 0.8
 
 def gen_arpeggio(chord_freqs, duration, sr, pattern_len=8, beat_sec=60.0/110):
-    """Bright arpeggio pattern — rhythmic and melodic."""
+    """Broken-chord arpeggio with melodic contour.
+    Uses arch patterns (root-3rd-5th-7th-5th-3rd-root-7th) instead of
+    simple ascending cycles, so the melody breathes within each chord."""
     t_total = np.linspace(0, duration, int(sr * duration), endpoint=False)
     L = np.zeros_like(t_total)
     R = np.zeros_like(t_total)
 
     note_dur = beat_sec / 2  # 8th note arpeggios
     n_notes = int(duration / note_dur)
+    notes_per_bar = int(beat_sec * 4 / note_dur)  # 8 notes per bar
+
+    # Broken chord patterns — arch shape for melodic contour
+    patterns = [
+        [0, 2, 1, 3, 2, 1, 0, 3],   # arch: root-5th-3rd-7th-5th-3rd-root-7th
+        [0, 1, 2, 3, 2, 1, 0, 2],   # ascending arch with return
+        [3, 2, 1, 0, 1, 2, 3, 0],   # descending then ascending
+    ]
 
     for n in range(n_notes):
         note_start = n * note_dur
         if note_start >= duration:
             break
 
-        # Cycle through chord tones with octave variation
-        idx = n % len(chord_freqs)
-        octave_up = (n // len(chord_freqs)) % 2 == 1
-        freq = chord_freqs[idx] * (2 if octave_up else 1)
+        bar = n // notes_per_bar
+        bar_note = n % notes_per_bar  # position within bar (0-7)
 
-        # Keep freq in musical range
-        if freq > 2000:
+        # Rotate pattern every 2 bars for variation
+        pat = patterns[(bar // 2) % len(patterns)]
+        idx = pat[bar_note] % len(chord_freqs)
+
+        # Octave: 3rd/5th (idx 1,2) go up an octave for melodic shape
+        octave_mult = 2 if idx in [1, 2] else 1
+        freq = chord_freqs[idx] * octave_mult
+
+        # Keep freq in musical range (200-1800 Hz for arpeggios)
+        while freq > 1800:
             freq *= 0.5
-        if freq < 200:
+        while freq < 200:
             freq *= 2
 
         note_len = min(int(sr * note_dur * 0.7), int((duration - note_start) * sr))
@@ -333,16 +349,21 @@ def gen_arpeggio(chord_freqs, duration, sr, pattern_len=8, beat_sec=60.0/110):
     return L, R
 
 def gen_counter_melody(chord_freqs, duration, sr, beat_sec=60.0/110):
-    """Melodic hook that plays on beats 2 and 4 of each bar."""
+    """Melodic hook with stepwise voice leading between chords.
+    Instead of jumping to random chord tones, it follows smooth
+    voice leading — picking the closest chord tone to the previous
+    note for melodic continuity."""
     t_total = np.linspace(0, duration, int(sr * duration), endpoint=False)
     L = np.zeros_like(t_total)
     R = np.zeros_like(t_total)
 
     total_bars = int(duration / (beat_sec * 4))
+    # Track the last played note for stepwise voice leading
+    prev_freq = chord_freqs[0] * 2  # Start on root, octave up
 
     for bar in range(total_bars):
-        chord_idx = bar % len(chord_freqs) if isinstance(chord_freqs, list) else bar % 4
-        
+        chord = chord_freqs if isinstance(chord_freqs, list) else [chord_freqs]
+
         # Play a melodic phrase on beats 2 and 4
         for beat_offset in [1, 3]:
             start_time = bar * beat_sec * 4 + beat_offset * beat_sec
@@ -354,15 +375,20 @@ def gen_counter_melody(chord_freqs, duration, sr, beat_sec=60.0/110):
             if note_len <= 0:
                 continue
 
-            # Pick melodic notes from the chord (3rd or 5th, up an octave)
-            if isinstance(chord_freqs, list) and len(chord_freqs) >= 3:
-                note_idx = (beat_offset - 1) % len(chord_freqs)
-                freq = chord_freqs[note_idx] * 2
-            else:
-                freq = chord_freqs[0] * 2
+            # Use chord tones an octave up for melody range
+            octave_chord = [f * 2 for f in chord]
+            # Clamp to melodic range (300-2000 Hz)
+            octave_chord = [max(300, min(2000, f)) for f in octave_chord]
 
-            if freq > 3000:
-                freq *= 0.5
+            if beat_offset == 1:
+                # Beat 2: pick closest chord tone to previous note (stepwise)
+                freq = min(octave_chord, key=lambda f: abs(f - prev_freq))
+            else:
+                # Beat 4: resolve to 5th or 3rd for a leading-tone feel toward next chord
+                target_idx = 2 if len(chord) > 2 else 0
+                freq = octave_chord[target_idx % len(octave_chord)]
+
+            prev_freq = freq  # Track for next phrase
 
             t_note = np.linspace(0, melody_dur, note_len, endpoint=False)
             # Warm lead sound: sine + triangle + chorus
@@ -563,21 +589,31 @@ def main():
                         track_R[s:e] += hh[:e-s] * 1.0
             continue  # Skip kick/clap on drop bars
 
-        # Phrase-end fill: last beat of 4-bar phrase gets a kick roll
+        # Phrase-end fill: last beat of 4-bar phrase gets a kick roll + snare
         if vt['phrase_end'] and bar_pos == 3:
-            # Quick kick triplet on the last beat (3 rapid kicks)
+            # Kick triplet roll — crescendo into the next phrase
             for trip in range(3):
                 trip_time = beat_time + trip * (beat_sec / 6)
                 if trip_time >= duration:
                     break
-                kick_len = min(int(sr * 0.1), n_samples - int(trip_time * sr))
+                kick_len = min(int(sr * 0.12), n_samples - int(trip_time * sr))
                 if kick_len > 0:
-                    t_k = np.linspace(0, 0.1, kick_len, endpoint=False)
-                    kick = gen_kick(t_k, sr) * (0.6 + 0.2 * trip)  # crescendo
+                    t_k = np.linspace(0, 0.12, kick_len, endpoint=False)
+                    kick = gen_kick(t_k, sr) * (0.7 + 0.2 * trip)  # crescendo
                     s = int(trip_time * sr)
                     e = min(s + kick_len, n_samples)
-                    track_L[s:e] += kick[:e-s]
-                    track_R[s:e] += kick[:e-s]
+                    track_L[s:e] += kick[:e-s] * 1.2
+                    track_R[s:e] += kick[:e-s] * 1.2
+            # Add a snare/clap hit on the downbeat anticipation
+            clap_time = beat_time + beat_sec * 0.75
+            clap_len = min(int(sr * 0.1), n_samples - int(clap_time * sr))
+            if clap_len > 0:
+                t_c = np.linspace(0, 0.1, clap_len, endpoint=False)
+                clap = gen_clap(t_c, sr)
+                s = int(clap_time * sr)
+                e = min(s + clap_len, n_samples)
+                track_L[s:e] += clap[:e-s] * 1.5
+                track_R[s:e] += clap[:e-s] * 1.5
             continue  # Skip normal kick/clap/hat for this beat
 
         # Kick: standard 1 and 3, plus extra for 'groove' and 'drive'
