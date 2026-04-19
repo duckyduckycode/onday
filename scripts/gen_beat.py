@@ -39,7 +39,7 @@ STYLES = [
             ['C4', 'E4', 'G4', 'B4'],     # Cmaj7
             ['A3', 'C4', 'E4', 'G4'],     # Am7
             ['F3', 'A3', 'C4', 'E4'],     # Fmaj7
-            ['G3', 'B3', 'D4', 'F#4'],    # G
+            ['G3', 'B3', 'D4', 'F#4'],    # Gmaj7
         ],
         'bass': ['C2', 'A2', 'F2', 'G2'],
         'desc': 'I-vi-IV-V warm dream, slow sway',
@@ -49,9 +49,9 @@ STYLES = [
         'bpm': 98,
         'chords': [
             ['G3', 'B3', 'D4', 'F#4'],    # Gmaj7
-            ['E3', 'G#3', 'B3', 'D4'],    # Em7
+            ['E3', 'G3', 'B3', 'D4'],     # Em7 (G natural, no G#)
             ['C4', 'E4', 'G4', 'B4'],     # Cmaj7
-            ['D4', 'F#4', 'A4', 'C#5'],   # D7
+            ['D4', 'F#4', 'A4', 'C5'],    # D7 (C natural, no C#)
         ],
         'bass': ['G2', 'E2', 'C2', 'D2'],
         'desc': 'I-vi-IV-V warm groove, mid-tempo',
@@ -62,23 +62,35 @@ STYLES = [
         'chords': [
             ['F3', 'A3', 'C4', 'E4'],     # Fmaj7
             ['C4', 'E4', 'G4', 'B4'],     # Cmaj7
-            ['D4', 'F#4', 'A4', 'C#5'],   # Dm7
-            ['B3', 'D4', 'F#4', 'A4'],    # Bm7b5
+            ['D4', 'F#4', 'A4', 'C5'],    # Dm9 / D7 (C natural)
+            ['B3', 'D4', 'F#4', 'A4'],    # Bm7
         ],
         'bass': ['F2', 'C2', 'D2', 'B2'],
         'desc': 'IV-I-ii-vi floaty, ambient',
+    },
+    {
+        'name': 'drive',
+        'bpm': 120,
+        'chords': [
+            ['C4', 'E4', 'G4', 'B4'],     # Cmaj7
+            ['A3', 'C4', 'E4', 'G4'],     # Am7
+            ['F3', 'A3', 'C4', 'E4'],     # Fmaj7
+            ['G3', 'B3', 'D4', 'F#4'],    # G
+        ],
+        'bass': ['C2', 'A2', 'F2', 'G2'],
+        'desc': 'I-vi-IV-V energetic, driving',
     },
     {
         'name': 'cozy',
         'bpm': 92,
         'chords': [
             ['G3', 'B3', 'D4', 'F#4'],    # Gmaj7
-            ['D4', 'F#4', 'A4', 'C#5'],   # Dmaj7
-            ['E3', 'G#3', 'B3', 'D4'],    # Em7
+            ['E3', 'G3', 'B3', 'D4'],     # Em7 (G natural)
             ['C4', 'E4', 'G4', 'B4'],     # Cmaj7
+            ['D4', 'F#4', 'A4', 'C5'],    # D7 (C natural)
         ],
-        'bass': ['G2', 'D2', 'E2', 'C2'],
-        'desc': 'I-IV-vi-V warm and cozy',
+        'bass': ['G2', 'E2', 'C2', 'D2'],
+        'desc': 'I-vi-IV-V warm and cozy',
     },
     {
         'name': 'breeze',
@@ -86,7 +98,7 @@ STYLES = [
         'chords': [
             ['C4', 'E4', 'G4', 'B4'],     # Cmaj7
             ['F3', 'A3', 'C4', 'E4'],     # Fmaj7
-            ['G3', 'B3', 'D4', 'F#4'],    # G
+            ['G3', 'B3', 'D4', 'F#4'],    # Gmaj7
             ['A3', 'C4', 'E4', 'G4'],     # Am7
         ],
         'bass': ['C2', 'F2', 'G2', 'A2'],
@@ -96,13 +108,13 @@ STYLES = [
         'name': 'sunset',
         'bpm': 95,
         'chords': [
-            ['D4', 'F#4', 'A4', 'C#5'],   # Dmaj7
+            ['D4', 'F#4', 'A4', 'C5'],    # D7 (C natural, warm dominant)
             ['B3', 'D4', 'F#4', 'A4'],    # Bm7
             ['G3', 'B3', 'D4', 'F#4'],    # Gmaj7
-            ['A3', 'C4', 'E4', 'G4'],     # A7
+            ['A3', 'C4', 'E4', 'G4'],     # Am7
         ],
         'bass': ['D2', 'B2', 'G2', 'A2'],
-        'desc': 'I-vi-IV-V sunset vibes, golden',
+        'desc': 'V-iii-I-ii sunset vibes, golden',
     },
 ]
 
@@ -454,11 +466,11 @@ def main():
 
         bar_pos = beat % 4
 
-        # Kick: standard 1 and 3, plus extra for 'groove' style
+        # Kick: standard 1 and 3, plus extra for 'groove' and 'drive'
         kick_beats = [0, 2]
-        if style['name'] == 'groove' and bar_pos == 1:
-            kick_beats.append(0)  # extra kick on beat 2 for groove
-        if bar_pos in kick_beats or (style['name'] == 'groove' and bar_pos == 1):
+        if style['name'] in ('groove', 'drive') and bar_pos == 1:
+            kick_beats.append(0)  # extra kick on beat 2
+        if bar_pos in kick_beats or (style['name'] in ('groove', 'drive') and bar_pos == 1):
             kick_len = min(int(sr * 0.2), n_samples - int(beat_time * sr))
             if kick_len > 0:
                 t_k = np.linspace(0, 0.2, kick_len, endpoint=False)
@@ -479,7 +491,7 @@ def main():
                 track_L[s:e] += clap[:e-s] * 1.2
                 track_R[s:e] += clap[:e-s] * 1.2
 
-        # Hi-hat: 8th notes for most, 16th for 'groove' and 'drive', quarter for 'float'
+        # Hi-hat: quarter for 'float', 16th for 'groove'/'drive'/'cozy', 8th for rest
         if style['name'] == 'float':
             # Quarter-note hi-hats only
             if bar_pos in [0, 2]:
@@ -491,7 +503,7 @@ def main():
                     e = min(s + hh_len, n_samples)
                     track_L[s:e] += hh[:e-s] * 1.5
                     track_R[s:e] += hh[:e-s] * 1.5
-        elif style['name'] in ('groove', 'cozy'):
+        elif style['name'] in ('groove', 'drive', 'cozy'):
             # 16th notes (4 per beat)
             for sixteenth in range(4):
                 hh_time = beat_time + sixteenth * (beat_sec / 4)
@@ -538,7 +550,7 @@ def main():
             # Bass pattern varies by style
             if style['name'] in ('float', 'dream'):
                 bass_pattern = [0, beat_sec * 3]  # sparse: beat 1 and beat 4
-            elif style['name'] == 'groove':
+            elif style['name'] in ('groove', 'drive'):
                 bass_pattern = [0, beat_sec * 1.5, beat_sec * 2.5, beat_sec * 3.5]  # syncopated
             else:
                 bass_pattern = [0, beat_sec * 2.5, beat_sec * 3]  # standard: 1, &-of-2, 3
