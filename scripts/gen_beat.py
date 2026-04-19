@@ -19,102 +19,113 @@ except ImportError:
 SAMPLE_RATE = 44100
 
 # ─── Musical styles for daily rotation ───
+# All progressions are diatonic (staying within one key) with proper 7th extensions.
+# This ensures warm, comfortable lo-fi sound with no out-of-key tension.
+# Lo-fi principles: maj7 and m7 chords, ii-V-I jazz movement, smooth voice leading.
 STYLES = [
     {
         'name': 'uplift',
         'bpm': 110,
+        'key': 'C',
         'chords': [
-            ['C4', 'E4', 'G4', 'B4'],     # Cmaj7
-            ['G3', 'B3', 'D4', 'F#4'],    # Gmaj7
-            ['A3', 'C4', 'E4', 'G4'],     # Am7
-            ['F3', 'A3', 'C4', 'E4'],     # Fmaj7
+            ['C4', 'E4', 'G4', 'B4'],     # Cmaj7  (I)
+            ['G3', 'B3', 'D4', 'F4'],     # G7     (V) — F natural, in C major
+            ['A3', 'C4', 'E4', 'G4'],     # Am7    (vi)
+            ['F3', 'A3', 'C4', 'E4'],     # Fmaj7  (IV)
         ],
         'bass': ['C2', 'G2', 'A2', 'F2'],
-        'desc': 'I-V-vi-IV pop, bright arpeggios',
+        'desc': 'I-V7-vi-IV pop, bright arpeggios',
     },
     {
         'name': 'dream',
         'bpm': 85,
+        'key': 'C',
         'chords': [
-            ['C4', 'E4', 'G4', 'B4'],     # Cmaj7
-            ['A3', 'C4', 'E4', 'G4'],     # Am7
-            ['F3', 'A3', 'C4', 'E4'],     # Fmaj7
-            ['G3', 'B3', 'D4', 'F#4'],    # Gmaj7
+            ['C4', 'E4', 'G4', 'B4'],     # Cmaj7  (I)
+            ['A3', 'C4', 'E4', 'G4'],     # Am7    (vi)
+            ['D4', 'F4', 'A4', 'C5'],     # Dm7    (ii) — F natural, in C major
+            ['G3', 'B3', 'D4', 'F4'],     # G7     (V) — ii-V jazz cadence
         ],
-        'bass': ['C2', 'A2', 'F2', 'G2'],
-        'desc': 'I-vi-IV-V warm dream, slow sway',
+        'bass': ['C2', 'A2', 'D2', 'G2'],
+        'desc': 'I-vi-ii-V dreamy, slow sway (jazz cadence)',
     },
     {
         'name': 'groove',
         'bpm': 98,
+        'key': 'G',
         'chords': [
-            ['G3', 'B3', 'D4', 'F#4'],    # Gmaj7
-            ['E3', 'G3', 'B3', 'D4'],     # Em7 (G natural, no G#)
-            ['C4', 'E4', 'G4', 'B4'],     # Cmaj7
-            ['D4', 'F#4', 'A4', 'C5'],    # D7 (C natural, no C#)
+            ['G3', 'B3', 'D4', 'F#4'],    # Gmaj7  (I)
+            ['E3', 'G3', 'B3', 'D4'],     # Em7    (vi) — G natural, in G major
+            ['A3', 'C4', 'E4', 'G4'],     # Am7    (ii) — C natural, in G major
+            ['D4', 'F#4', 'A4', 'C5'],    # D7     (V) — C natural, in G major
         ],
-        'bass': ['G2', 'E2', 'C2', 'D2'],
-        'desc': 'I-vi-IV-V warm groove, mid-tempo',
+        'bass': ['G2', 'E2', 'A2', 'D2'],
+        'desc': 'I-vi-ii-V warm groove (jazz cadence in G)',
     },
     {
         'name': 'float',
         'bpm': 80,
+        'key': 'F',
         'chords': [
-            ['F3', 'A3', 'C4', 'E4'],     # Fmaj7
-            ['C4', 'E4', 'G4', 'B4'],     # Cmaj7
-            ['D4', 'F#4', 'A4', 'C5'],    # Dm9 / D7 (C natural)
-            ['B3', 'D4', 'F#4', 'A4'],    # Bm7
+            ['F3', 'A3', 'C4', 'E4'],     # Fmaj7  (I)
+            ['A3', 'C4', 'E4', 'G4'],     # Am7    (iii)
+            ['Bb3', 'D4', 'F4', 'A4'],    # Bbmaj7 (IV) — Bb in F major
+            ['G3', 'Bb3', 'D4', 'F4'],    # Gm7    (ii) — Bb in F major
         ],
-        'bass': ['F2', 'C2', 'D2', 'B2'],
-        'desc': 'IV-I-ii-vi floaty, ambient',
+        'bass': ['F2', 'A2', 'Bb2', 'G2'],
+        'desc': 'I-iii-IV-ii floaty, ambient (F major)',
     },
     {
         'name': 'drive',
         'bpm': 120,
+        'key': 'C',
         'chords': [
-            ['C4', 'E4', 'G4', 'B4'],     # Cmaj7
-            ['A3', 'C4', 'E4', 'G4'],     # Am7
-            ['F3', 'A3', 'C4', 'E4'],     # Fmaj7
-            ['G3', 'B3', 'D4', 'F#4'],    # G
+            ['A3', 'C4', 'E4', 'G4'],     # Am7    (vi)
+            ['D4', 'F4', 'A4', 'C5'],     # Dm7    (ii) — F natural, in C major
+            ['G3', 'B3', 'D4', 'F4'],     # G7     (V) — F natural, in C major
+            ['C4', 'E4', 'G4', 'B4'],     # Cmaj7  (I)
         ],
-        'bass': ['C2', 'A2', 'F2', 'G2'],
-        'desc': 'I-vi-IV-V energetic, driving',
+        'bass': ['A2', 'D2', 'G2', 'C2'],
+        'desc': 'vi-ii-V-I energetic, driving (jazz turnaround)',
     },
     {
         'name': 'cozy',
         'bpm': 92,
+        'key': 'G',
         'chords': [
-            ['G3', 'B3', 'D4', 'F#4'],    # Gmaj7
-            ['E3', 'G3', 'B3', 'D4'],     # Em7 (G natural)
-            ['C4', 'E4', 'G4', 'B4'],     # Cmaj7
-            ['D4', 'F#4', 'A4', 'C5'],    # D7 (C natural)
+            ['G3', 'B3', 'D4', 'F#4'],    # Gmaj7  (I)
+            ['C4', 'E4', 'G4', 'B4'],     # Cmaj7  (IV)
+            ['A3', 'C4', 'E4', 'G4'],     # Am7    (ii) — C natural, in G major
+            ['D4', 'F#4', 'A4', 'C5'],    # D7     (V) — C natural, in G major
         ],
-        'bass': ['G2', 'E2', 'C2', 'D2'],
-        'desc': 'I-vi-IV-V warm and cozy',
+        'bass': ['G2', 'C2', 'A2', 'D2'],
+        'desc': 'I-IV-ii-V7 warm and cozy (G major)',
     },
     {
         'name': 'breeze',
         'bpm': 100,
+        'key': 'C',
         'chords': [
-            ['C4', 'E4', 'G4', 'B4'],     # Cmaj7
-            ['F3', 'A3', 'C4', 'E4'],     # Fmaj7
-            ['G3', 'B3', 'D4', 'F#4'],    # Gmaj7
-            ['A3', 'C4', 'E4', 'G4'],     # Am7
+            ['C4', 'E4', 'G4', 'B4'],     # Cmaj7  (I)
+            ['F3', 'A3', 'C4', 'E4'],     # Fmaj7  (IV)
+            ['D4', 'F4', 'A4', 'C5'],     # Dm7    (ii) — F natural, in C major
+            ['G3', 'B3', 'D4', 'F4'],     # G7     (V) — F natural, in C major
         ],
-        'bass': ['C2', 'F2', 'G2', 'A2'],
-        'desc': 'I-IV-V-vi breezy, feel-good',
+        'bass': ['C2', 'F2', 'D2', 'G2'],
+        'desc': 'I-IV-ii-V7 breezy, feel-good',
     },
     {
         'name': 'sunset',
         'bpm': 95,
+        'key': 'F',
         'chords': [
-            ['D4', 'F#4', 'A4', 'C5'],    # D7 (C natural, warm dominant)
-            ['B3', 'D4', 'F#4', 'A4'],    # Bm7
-            ['G3', 'B3', 'D4', 'F#4'],    # Gmaj7
-            ['A3', 'C4', 'E4', 'G4'],     # Am7
+            ['F3', 'A3', 'C4', 'E4'],     # Fmaj7  (I)
+            ['D4', 'F4', 'A4', 'C5'],     # Dm7    (vi) — F natural, in F major
+            ['Bb3', 'D4', 'F4', 'A4'],    # Bbmaj7 (IV)
+            ['C4', 'E4', 'G4', 'Bb4'],    # C7     (V) — Bb, in F major
         ],
-        'bass': ['D2', 'B2', 'G2', 'A2'],
-        'desc': 'V-iii-I-ii sunset vibes, golden',
+        'bass': ['F2', 'D2', 'Bb2', 'C2'],
+        'desc': 'I-vi-IV-V7 sunset vibes, golden (F major)',
     },
 ]
 
