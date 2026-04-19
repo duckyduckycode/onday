@@ -2,7 +2,7 @@ import { execSync } from 'child_process';
 import path from 'path';
 import fs from 'fs';
 import { getDb } from './db';
-import { generateIntroImage, generateOutroImage, generateCaptionImage } from './overlay';
+import { generateIntroImage, generateOutroImage, generateCaptionImage, generateIntroImage9x16, generateOutroImage9x16, generateCaptionImage9x16 } from './overlay';
 
 const CLIPS_DIR = path.join(process.cwd(), 'clips');
 const MONTAGES_DIR = path.join(process.cwd(), 'montages');
@@ -408,14 +408,121 @@ export async function generateSocialMontage(date: string, clips: any[]): Promise
       fs.cpSync(fullVideoPath, outputPath);
     }
 
-    // 8. 9:16 story version — crop to fill screen (no black bars)
-    // Scale height to 1280, then crop width to 720 centered
+    // 8. 9:16 story version — built separately for proper layout
+    // Generate 9:16 intro/outro PNGs and videos, crop each clip to 9:16,
+    // then concat into story version.
+    const storyWorkDir = path.join(workDir, 'story');
+    fs.mkdirSync(storyWorkDir, { recursive: true });
+
+    // 9:16 intro
+    const storyIntroPng = path.join(storyWorkDir, 'intro.png');
+    const storyIntroPath = path.join(storyWorkDir, 'intro.mp4');
+    generateIntroImage9x16(date, clips.length, storyIntroPng);
     execSync(
-      `ffmpeg -y -i "${outputPath}" ` +
-      `-vf "scale=-2:1280,crop=720:1280:(iw-720)/2:0" ` +
-      `-c:v libx264 -preset medium -crf 20 -c:a copy -movflags +faststart "${storyPath}"`,
-      { stdio: 'pipe', timeout: 120000 }
+      `ffmpeg -y -loop 1 -i "${storyIntroPng}" -f lavfi -i "anullsrc=r=44100:cl=stereo" -t ${introDur} ` +
+      `-vf "scale=720:1280:force_original_aspect_ratio=decrease,pad=720:1280:(ow-iw)/2:(oh-ih)/2:color=black,format=yuv420p,fade=t=in:st=0:d=0.8,fade=t=out:st=${Math.max(0, introDur - 0.7)}:d=0.7" ` +
+      `-c:v libx264 -preset medium -crf 20 -r 30 -c:a aac -b:a 192k -ar 44100 -ac 2 -movflags +faststart "${storyIntroPath}"`,
+      { stdio: 'pipe', timeout: 30000 }
     );
+
+    // 9:16 outro
+    const storyOutroPng = path.join(storyWorkDir, 'outro.png');
+    const storyOutroPath = path.join(storyWorkDir, 'outro.mp4');
+    generateOutroImage9x16(storyOutroPng);
+    execSync(
+      `ffmpeg -y -loop 1 -i "${storyOutroPng}" -f lavfi -i "anullsrc=r=44100:cl=stereo" -t ${outroDur} ` +
+      `-vf "scale=720:1280:force_original_aspect_ratio=decrease,pad=720:1280:(ow-iw)/2:(oh-ih)/2:color=black,format=yuv420p,fade=t=in:st=0:d=0.6,fade=t=out:st=${Math.max(0, outroDur - 0.6)}:d=0.6" ` +
+      `-c:v libx264 -preset medium -crf 20 -r 30 -c:a aac -b:a 192k -ar 44100 -ac 2 -movflags +faststart "${storyOutroPath}"`,
+      { stdio: 'pipe', timeout: 30000 }
+    );
+
+    // Crop each normalized clip to 9:16 (from 16:9 center crop)
+    // Horizontal clips: center crop fills the frame
+    // Vertical clips (pillarboxed in 16:9): the vertical content area scales
+    // to exactly fill 720px wide, so it shows full vertical content
+    const storyClipsDir = path.join(storyWorkDir, 'clips');
+    fs.mkdirSync(storyClipsDir, { recursive: true });
+    const storyClipPaths: string[] = [];
+
+    for (let i = 0; i < clips.length; i++) {
+      const normPath = path.join(normalizedDir, `clip_${String(i).padStart(3, '0')}.mp4`);
+      if (!fs.existsSync(normPath)) continue;
+
+      const storyClipPath = path.join(storyClipsDir, `clip_${String(i).padStart(3, '0')}.mp4`);
+      const clip = clips[i];
+
+      // Generate 9:16 caption overlay
+      const storyCaptionPng = path.join(storyWorkDir, `caption_${i}.png`);
+      const hasCaption = !!(clip.location || clip.nickname);
+      if (hasCaption) {
+        try {
+          generateCaptionImage9x16(clip.location || null, clip.nickname || null, storyCaptionPng);
+        } catch (err) {
+          console.error(`9x16 caption image generation failed for clip ${i}:`, err);
+        }
+      }
+
+      // Scale height to 1280, crop width to 720 centered, then overlay caption
+      if (hasCaption && fs.existsSync(storyCaptionPng)) {
+        execSync(
+          `ffmpeg -y -i "${normPath}" -i "${storyCaptionPng}" ` +
+          `-filter_complex "[0:v]scale=-2:1280,crop=720:1280:(iw-720)/2:0[vid_cropped];[1:v]format=rgba[cap];[vid_cropped][cap]overlay=0:0[vid_cap]" ` +
+          `-map "[vid_cap]" -map 0:a -c:v libx264 -preset medium -crf 20 -r 30 -c:a copy -movflags +faststart "${storyClipPath}"`,
+          { stdio: 'pipe', timeout: 180000 }
+        );
+      } else {
+        execSync(
+          `ffmpeg -y -i "${normPath}" ` +
+          `-vf "scale=-2:1280,crop=720:1280:(iw-720)/2:0" ` +
+          `-c:v libx264 -preset medium -crf 20 -r 30 -c:a copy -movflags +faststart "${storyClipPath}"`,
+          { stdio: 'pipe', timeout: 180000 }
+        );
+      }
+      storyClipPaths.push(storyClipPath);
+    }
+
+    // Concat 9:16 intro + clips + outro
+    const storyConcatPath = path.join(storyWorkDir, 'concat.txt');
+    const storyPaths = [
+      `file '${storyIntroPath}'`,
+      ...storyClipPaths.map(p => `file '${p}'`),
+      `file '${storyOutroPath}'`,
+    ];
+    fs.writeFileSync(storyConcatPath, storyPaths.join('\n'));
+
+    // Concat clips (no xfade for story — re-encoding anyway, simple concat works)
+    const storyRawPath = path.join(storyWorkDir, 'story_raw.mp4');
+    execSync(
+      `ffmpeg -y -f concat -safe 0 -i "${storyConcatPath}" -c:v libx264 -preset medium -crf 20 -c:a aac -b:a 192k -ar 44100 -ac 2 -movflags +faststart "${storyRawPath}"`,
+      { stdio: 'pipe', timeout: 180000 }
+    );
+
+    // Mix in music for story version
+    if (hasMusic) {
+      const storyMusicPath = musicPath.replace(/\.m4a$/, '_story.m4a');
+      // Trim music to match story duration
+      const storyDur = getClipDuration(storyRawPath);
+      const musicDur = getClipDuration(musicPath);
+      if (musicDur > storyDur + 1) {
+        execSync(
+          `ffmpeg -y -i "${musicPath}" -t ${storyDur} -c:a aac -b:a 192k "${storyMusicPath}"`,
+          { stdio: 'pipe', timeout: 60000 }
+        );
+      } else {
+        fs.cpSync(musicPath, storyMusicPath);
+      }
+      execSync(
+        `ffmpeg -y -i "${storyRawPath}" -i "${storyMusicPath}" ` +
+        `-filter_complex "[0:a]volume=2.0[orig];[1:a]volume=1.0[bg];[orig][bg]amix=inputs=2:duration=shortest:dropout_transition=3:normalize=0[out]" ` +
+        `-map 0:v -map "[out]" -shortest -c:v copy -c:a aac -ar 44100 -ac 2 -b:a 192k -movflags +faststart "${storyPath}"`,
+        { stdio: 'pipe', timeout: 120000 }
+      );
+      // Clean up story music file
+      try { fs.unlinkSync(storyMusicPath); } catch {}
+    } else {
+      // No music, just rename
+      fs.cpSync(storyRawPath, storyPath);
+    }
 
     // 9. Clean up
     fs.rmSync(workDir, { recursive: true, force: true });

@@ -185,3 +185,136 @@ function roundRect(ctx: any, x: number, y: number, w: number, h: number, r: numb
   ctx.quadraticCurveTo(x, y, x + r, y);
   ctx.closePath();
 }
+
+// ─── 9:16 (portrait/story) versions ───
+const STORY_W = 720;
+const STORY_H = 1280;
+
+export function generateIntroImage9x16(date: string, clipCount: number, outputPath: string): boolean {
+  const canvas = createCanvas(STORY_W, STORY_H);
+  const ctx = canvas.getContext('2d');
+
+  // Background
+  ctx.fillStyle = '#0a0a0b';
+  ctx.fillRect(0, 0, STORY_W, STORY_H);
+
+  // Subtle gradient glow
+  const gradient = ctx.createRadialGradient(STORY_W / 2, STORY_H / 2 - 80, 0, STORY_W / 2, STORY_H / 2, 500);
+  gradient.addColorStop(0, 'rgba(255, 107, 107, 0.08)');
+  gradient.addColorStop(1, 'rgba(255, 107, 107, 0)');
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, STORY_W, STORY_H);
+
+  const fontFamily = hasFont ? 'CustomBold' : 'sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  // "One Day on Earth" title
+  ctx.font = `bold 44px ${fontFamily}`;
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+  ctx.fillText('One Day on Earth', STORY_W / 2, STORY_H / 2 - 50);
+
+  // Date
+  const dateObj = new Date(date + 'T12:00:00');
+  const dateLabel = dateObj.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+  ctx.font = `20px ${hasFont ? 'CustomRegular' : 'sans-serif'}`;
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
+  ctx.fillText(dateLabel, STORY_W / 2, STORY_H / 2 + 20);
+
+  // Clip count
+  ctx.font = `16px ${hasFont ? 'CustomRegular' : 'sans-serif'}`;
+  ctx.fillStyle = 'rgba(255, 107, 107, 0.7)';
+  ctx.fillText(`${clipCount} moment${clipCount !== 1 ? 's' : ''}`, STORY_W / 2, STORY_H / 2 + 55);
+
+  const buffer = canvas.toBuffer('image/png');
+  fs.writeFileSync(outputPath, buffer);
+  return true;
+}
+
+export function generateOutroImage9x16(outputPath: string): boolean {
+  const canvas = createCanvas(STORY_W, STORY_H);
+  const ctx = canvas.getContext('2d');
+
+  // Background
+  ctx.fillStyle = '#0a0a0b';
+  ctx.fillRect(0, 0, STORY_W, STORY_H);
+
+  // Subtle gradient
+  const gradient = ctx.createRadialGradient(STORY_W / 2, STORY_H / 2, 0, STORY_W / 2, STORY_H / 2, 400);
+  gradient.addColorStop(0, 'rgba(255, 107, 107, 0.05)');
+  gradient.addColorStop(1, 'rgba(255, 107, 107, 0)');
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, STORY_W, STORY_H);
+
+  const fontFamily = hasFont ? 'CustomBold' : 'sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  ctx.font = `bold 30px ${fontFamily}`;
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+  ctx.fillText('oneday.earth', STORY_W / 2, STORY_H / 2 - 15);
+
+  ctx.font = `16px ${hasFont ? 'CustomRegular' : 'sans-serif'}`;
+  ctx.fillStyle = 'rgba(255, 107, 107, 0.7)';
+  ctx.fillText('Add your moment', STORY_W / 2, STORY_H / 2 + 30);
+
+  const buffer = canvas.toBuffer('image/png');
+  fs.writeFileSync(outputPath, buffer);
+  return true;
+}
+
+export function generateCaptionImage9x16(location: string | null, nickname: string | null, outputPath: string): boolean {
+  const displayName = nickname || 'Anonymous';
+
+  const canvas = createCanvas(STORY_W, STORY_H);
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, STORY_W, STORY_H);
+
+  const fontFamily = hasFont ? 'CustomRegular' : 'sans-serif';
+  const fontFamilyBold = hasFont ? 'CustomBold' : 'sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+
+  // Gradient bar at bottom
+  const barH = location ? 100 : 70;
+  const barY = STORY_H - barH;
+  const gradient = ctx.createLinearGradient(0, barY, 0, STORY_H);
+  gradient.addColorStop(0, 'rgba(0, 0, 0, 0)');
+  gradient.addColorStop(0.15, 'rgba(0, 0, 0, 0.5)');
+  gradient.addColorStop(0.4, 'rgba(0, 0, 0, 0.8)');
+  gradient.addColorStop(1, 'rgba(0, 0, 0, 0.9)');
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, barY, STORY_W, barH);
+
+  const textX = 20;
+
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.8)';
+  ctx.shadowBlur = 6;
+  ctx.shadowOffsetX = 2;
+  ctx.shadowOffsetY = 2;
+
+  if (location) {
+    ctx.font = `bold 28px ${fontFamilyBold}`;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(location, textX, STORY_H - (displayName ? 80 : 56));
+
+    if (displayName) {
+      ctx.font = `18px ${fontFamily}`;
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+      ctx.fillText(`by ${displayName}`, textX, STORY_H - 42);
+    }
+  } else {
+    ctx.font = `bold 22px ${fontFamilyBold}`;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(`by ${displayName}`, textX, STORY_H - 52);
+  }
+
+  ctx.shadowColor = 'transparent';
+  ctx.shadowBlur = 0;
+  ctx.shadowOffsetX = 0;
+  ctx.shadowOffsetY = 0;
+
+  const buffer = canvas.toBuffer('image/png');
+  fs.writeFileSync(outputPath, buffer);
+  return true;
+}
