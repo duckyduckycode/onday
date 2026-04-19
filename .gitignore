@@ -44,3 +44,5 @@ next-env.d.ts
 /clips/
 /montages/
 onday.db
+onday.db-shm
+onday.db-wal

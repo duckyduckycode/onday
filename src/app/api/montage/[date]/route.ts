@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getMontage, generateMontage, getClipsForDate } from '@/lib/clips';
+import { getMontage, getClipsForDate } from '@/lib/clips';
+import { generateSocialMontage } from '@/lib/editor';
+
+export const maxDuration = 300;
+export const dynamic = 'force-dynamic';
 
 export async function GET(
   request: NextRequest,
@@ -12,7 +16,7 @@ export async function GET(
   if (!montage) {
     const clips = getClipsForDate(date);
     if (clips.length > 0) {
-      const filename = await generateMontage(date);
+      const filename = await generateSocialMontage(date, clips);
       if (filename) {
         montage = getMontage(date);
       }
@@ -31,7 +35,11 @@ export async function POST(
   { params }: { params: Promise<{ date: string }> }
 ) {
   const { date } = await params;
-  const filename = await generateMontage(date);
+  const clips = getClipsForDate(date);
+  if (clips.length === 0) {
+    return NextResponse.json({ error: 'No clips for this date' }, { status: 400 });
+  }
+  const filename = await generateSocialMontage(date, clips);
   if (!filename) {
     return NextResponse.json({ error: 'Failed to generate montage' }, { status: 500 });
   }

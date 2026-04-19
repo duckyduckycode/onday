@@ -1,0 +1,25 @@
+services:
+  onday:
+    build: .
+    ports:
+      - "3000:3000"
+    volumes:
+      - onday-clips:/app/clips
+      - onday-montages:/app/montages
+      - onday-music:/app/music
+      - onday-db:/app/data
+    environment:
+      - NODE_ENV=production
+      - PYTHON_PATH=/usr/local/bin/beatgen-python
+      - DB_PATH=/app/data/onday.db
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+
+volumes:
+  onday-clips:
+  onday-montages:
+  onday-music:
+  onday-db:

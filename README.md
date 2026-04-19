@@ -54,3 +54,59 @@ Apple minimalistic + fun. Dark cozy theme (`#0a0a0b`), coral/peach accent (`#FF6
 - Clips: `./clips/{date}/` — uploaded video files + thumbnails
 - Montages: `./montages/{date}.mp4` — FFmpeg-concatenated daily videos
 - Database: `./onday.db` — SQLite with clips and montages tables
+
+## Deployment
+
+### Docker (recommended)
+
+```bash
+docker compose up -d
+```
+
+The Dockerfile installs ffmpeg, Python + numpy/scipy/soundfile for beat generation, and DejaVu fonts for text overlays. Data persists in named volumes.
+
+### Manual / VPS
+
+```bash
+npm ci
+npm run build
+npm start  # or: pm2 start npm --name onday -- start
+```
+
+Requirements:
+- Node.js 20+
+- FFmpeg 8+
+- Python 3.10+ with numpy, scipy, soundfile (for beat generation)
+- DejaVu fonts (for text overlays)
+
+Set `PYTHON_PATH` if Python isn't at default location.
+
+### Reverse proxy
+
+A `Caddyfile` is included for automatic HTTPS with [Caddy](https://caddyserver.com/):
+
+```bash
+caddy run --config Caddyfile
+```
+
+### Environment variables
+
+| Variable | Default | Description |
+|---|---|---|
+| `PYTHON_PATH` | auto-detect | Python binary for beat generation |
+| `DB_PATH` | `./onday.db` | SQLite database path |
+| `PORT` | 3000 | Server port |
+
+### Health check
+
+`GET /api/health` — returns status of ffmpeg, beat generation, and canvas dependencies.
+
+## Montage Features
+
+- **Beat-synced** — clips snapped to 110 BPM beat grid, brightness pulses on each beat
+- **Transitions** — xfade effects between clips (slide, circle, dissolve, fade-to-black)
+- **Branded intro/outro** — "One Day on Earth" intro card, "oneday.earth" outro
+- **Caption overlays** — location + nickname with fade in/out
+- **Dual format** — 16:9 montage + 9:16 story version
+- **Short-form optimized** — montages capped at 60 seconds
+- **Background music** — generated beat track (I-V-vi-IV pop progression) or user-provided `music/` file

@@ -12,7 +12,7 @@ export default function UploadPage() {
             Add Your Moment
           </h1>
           <p className="text-base text-white/40 max-w-md">
-            Capture a 5-second clip of your day. A sunrise, a coffee, a walk — whatever makes today yours.
+            Capture a moment from your day — up to 60 seconds. A sunrise, a coffee, a walk — whatever makes today yours.
           </p>
         </div>
 

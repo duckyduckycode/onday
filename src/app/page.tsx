@@ -1,5 +1,6 @@
 import Navbar from '@/components/Navbar';
 import MontagePlayer from '@/components/MontagePlayer';
+import MontagePoller from '@/components/MontagePoller';
 import ClipCard from '@/components/ClipCard';
 import { getClipsForDate, getMontage } from '@/lib/clips';
 import { formatDate, getStats } from '@/lib/utils';
@@ -11,12 +12,15 @@ export default async function Home() {
   const clips = getClipsForDate(today);
   const montage = getMontage(today) as Montage | undefined;
   const stats = getStats();
+  const hasClips = clips.length > 0;
+  const hasMontage = !!montage;
 
   return (
     <div className="min-h-screen bg-[#0a0a0b]">
       <Navbar active="home" />
 
       <main className="mx-auto max-w-5xl px-6 pt-28 pb-20">
+        <MontagePoller hasClips={hasClips} hasMontage={hasMontage} />
         {/* Hero Section */}
         <section className="mb-16">
           <div className="flex items-start justify-between mb-8">
@@ -25,7 +29,7 @@ export default async function Home() {
                 One Day on Earth
               </h1>
               <p className="text-lg text-white/40 max-w-lg">
-                Capture a 5-second moment from your day. Together, we stitch them into the story of one day on Earth.
+                Capture a moment from your day. Together, we stitch them into the story of one day on Earth.
               </p>
             </div>
             <div className="hidden sm:flex items-center gap-6 text-center">
@@ -49,6 +53,16 @@ export default async function Home() {
           {/* Today's Montage */}
           {montage && clips.length > 0 ? (
             <MontagePlayer date={today} clipCount={clips.length} />
+          ) : clips.length > 0 ? (
+            <div className="flex flex-col items-center justify-center rounded-[28px] border border-white/[0.06] bg-white/[0.02] py-16">
+              <div className="flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-br from-[#FF6B6B]/15 to-[#FF8A65]/15 border border-[#FF6B6B]/15 mb-5 animate-pulse">
+                <svg className="h-8 w-8 text-[#FF6B6B]/60" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182" />
+                </svg>
+              </div>
+              <p className="text-base font-medium text-white/50 mb-1">Assembling today&apos;s montage</p>
+              <p className="text-sm text-white/25">{clips.length} moment{clips.length !== 1 ? 's' : ''} captured — video is being generated</p>
+            </div>
           ) : (
             <Link href="/upload">
               <div className="group relative flex flex-col items-center justify-center rounded-[28px] border-2 border-dashed border-white/[0.08] bg-white/[0.01] py-20 cursor-pointer hover:border-[#FF6B6B]/30 hover:bg-[#FF6B6B]/[0.02] transition-all duration-500">
@@ -60,7 +74,7 @@ export default async function Home() {
                 <p className="text-xl font-semibold text-white/60 mb-2 group-hover:text-white/80 transition-colors">
                   Be the first today
                 </p>
-                <p className="text-sm text-white/30">Add your 5-second moment to start the story</p>
+                <p className="text-sm text-white/30">Add your moment to start the story</p>
               </div>
             </Link>
           )}
