@@ -110,15 +110,8 @@ export function generateOutroImage(outputPath: string): boolean {
 }
 
 export function generateCaptionImage(location: string | null, nickname: string | null, outputPath: string): boolean {
-  // Skip captions with no meaningful info ("Anonymous" with no location adds no value)
-  if (!location && (!nickname || nickname === 'Anonymous')) {
-    // Write a fully transparent PNG (no caption overlay)
-    const canvas = createCanvas(WIDTH, HEIGHT);
-    const ctx = canvas.getContext('2d');
-    ctx.clearRect(0, 0, WIDTH, HEIGHT);
-    fs.writeFileSync(outputPath, canvas.toBuffer('image/png'));
-    return true;
-  }
+  // Show "Anonymous" when no nickname provided
+  const displayName = nickname || 'Anonymous';
 
   const canvas = createCanvas(WIDTH, HEIGHT);
   const ctx = canvas.getContext('2d');
@@ -156,16 +149,16 @@ export function generateCaptionImage(location: string | null, nickname: string |
     ctx.fillText(location, textX, HEIGHT - (nickname ? 72 : 52));
 
     // Nickname below location
-    if (nickname) {
+    if (displayName) {
       ctx.font = `24px ${fontFamily}`;
       ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
-      ctx.fillText(`by ${nickname}`, textX, HEIGHT - 38);
+      ctx.fillText(`by ${displayName}`, textX, HEIGHT - 38);
     }
-  } else if (nickname) {
-    // Nickname only (non-Anonymous)
+  } else {
+    // Nickname only (including "Anonymous")
     ctx.font = `bold 28px ${fontFamilyBold}`;
     ctx.fillStyle = '#ffffff';
-    ctx.fillText(`by ${nickname}`, textX, HEIGHT - 46);
+    ctx.fillText(`by ${displayName}`, textX, HEIGHT - 46);
   }
 
   // Reset shadow
