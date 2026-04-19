@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useState, useRef, useEffect, useCallback } from 'react';
 
 function formatTime(seconds: number): string {
+  if (!seconds || !isFinite(seconds)) return '0:00';
   const m = Math.floor(seconds / 60);
   const s = Math.floor(seconds % 60);
   return `${m}:${String(s).padStart(2, '0')}`;
@@ -18,11 +19,15 @@ export default function MontagePlayer({ date, clipCount }: { date: string; clipC
   const [volume, setVolume] = useState(1);
   const [muted, setMuted] = useState(false);
   const [showControls, setShowControls] = useState(true);
-  const [seeking, setSeeking] = useState(false);
+  const seekingRef = useRef(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const progressRef = useRef<HTMLDivElement>(null);
-  const controlsTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const controlsTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const durationRef = useRef(0);
+
+  // Keep durationRef in sync
+  useEffect(() => { durationRef.current = duration; }, [duration]);
 
   const dateObj = new Date(date + 'T12:00:00');
   const label = dateObj.toLocaleDateString('en-US', {
@@ -40,10 +45,19 @@ export default function MontagePlayer({ date, clipCount }: { date: string; clipC
     if (!video) return;
 
     const onTimeUpdate = () => {
-      if (!seeking) setCurrentTime(video.currentTime);
+      if (!seekingRef.current) setCurrentTime(video.currentTime);
     };
     const onDurationChange = () => {
-      if (video.duration && isFinite(video.duration)) setDuration(video.duration);
+      if (video.duration && isFinite(video.duration)) {
+        setDuration(video.duration);
+        durationRef.current = video.duration;
+      }
+    };
+    const onLoadedMetadata = () => {
+      if (video.duration && isFinite(video.duration)) {
+        setDuration(video.duration);
+        durationRef.current = video.duration;
+      }
     };
     const onProgress = () => {
       if (video.buffered.length > 0) {
@@ -55,6 +69,7 @@ export default function MontagePlayer({ date, clipCount }: { date: string; clipC
 
     video.addEventListener('timeupdate', onTimeUpdate);
     video.addEventListener('durationchange', onDurationChange);
+    video.addEventListener('loadedmetadata', onLoadedMetadata);
     video.addEventListener('progress', onProgress);
     video.addEventListener('play', onPlay);
     video.addEventListener('pause', onPause);
@@ -62,11 +77,20 @@ export default function MontagePlayer({ date, clipCount }: { date: string; clipC
     return () => {
       video.removeEventListener('timeupdate', onTimeUpdate);
       video.removeEventListener('durationchange', onDurationChange);
+      video.removeEventListener('loadedmetadata', onLoadedMetadata);
       video.removeEventListener('progress', onProgress);
       video.removeEventListener('play', onPlay);
       video.removeEventListener('pause', onPause);
     };
-  }, [seeking, videoSrc]);
+  }, [videoSrc]); // Only re-bind when src changes
+
+  // Reset state when video source changes
+  useEffect(() => {
+    setCurrentTime(0);
+    setDuration(0);
+    setBuffered(0);
+    setPlaying(false);
+  }, [videoSrc]);
 
   // Auto-hide controls when playing
   const showControlsTemporarily = useCallback(() => {
@@ -74,10 +98,10 @@ export default function MontagePlayer({ date, clipCount }: { date: string; clipC
     if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
     if (playing) {
       controlsTimeoutRef.current = setTimeout(() => {
-        if (!seeking) setShowControls(false);
+        if (!seekingRef.current) setShowControls(false);
       }, 3000);
     }
-  }, [playing, seeking]);
+  }, [playing]);
 
   useEffect(() => {
     if (!playing) {
@@ -88,49 +112,60 @@ export default function MontagePlayer({ date, clipCount }: { date: string; clipC
     }
   }, [playing, showControlsTemporarily]);
 
-  // Seek
-  const handleProgressClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!progressRef.current || !videoRef.current || !duration) return;
+  // Compute seek position from mouse event
+  const getSeekFraction = useCallback((clientX: number): number => {
+    if (!progressRef.current || !durationRef.current) return 0;
     const rect = progressRef.current.getBoundingClientRect();
-    const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-    videoRef.current.currentTime = pct * duration;
-    setCurrentTime(pct * duration);
-  };
+    return Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+  }, []);
 
-  const handleProgressDrag = useCallback((e: MouseEvent) => {
-    if (!progressRef.current || !videoRef.current || !duration) return;
-    const rect = progressRef.current.getBoundingClientRect();
-    const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-    videoRef.current.currentTime = pct * duration;
-    setCurrentTime(pct * duration);
-  }, [duration]);
+  // Seek to fraction of duration
+  const seekTo = useCallback((fraction: number) => {
+    if (!videoRef.current || !durationRef.current) return;
+    const time = fraction * durationRef.current;
+    videoRef.current.currentTime = time;
+    setCurrentTime(time);
+  }, []);
 
-  const handleProgressMouseDown = () => {
-    setSeeking(true);
-    const onMove = (e: MouseEvent) => handleProgressDrag(e);
+  // Progress bar mouse handling
+  const handleProgressMouseDown = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    seekingRef.current = true;
+
+    // Seek immediately on mousedown
+    const fraction = getSeekFraction(e.clientX);
+    seekTo(fraction);
+
+    const onMove = (ev: MouseEvent) => {
+      const f = getSeekFraction(ev.clientX);
+      seekTo(f);
+    };
     const onUp = () => {
-      setSeeking(false);
+      seekingRef.current = false;
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
+      // Re-show controls briefly after seek
+      showControlsTemporarily();
     };
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', onUp);
-  };
+  }, [getSeekFraction, seekTo, showControlsTemporarily]);
 
   // Toggle play
-  const togglePlay = () => {
+  const togglePlay = useCallback(() => {
     if (!videoRef.current) return;
     playing ? videoRef.current.pause() : videoRef.current.play();
-  };
+  }, [playing]);
 
   // Volume
-  const toggleMute = () => {
+  const toggleMute = useCallback(() => {
     if (!videoRef.current) return;
     videoRef.current.muted = !muted;
     setMuted(!muted);
-  };
+  }, [muted]);
 
-  const handleVolumeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleVolumeChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const v = parseFloat(e.target.value);
     setVolume(v);
     if (videoRef.current) {
@@ -138,7 +173,7 @@ export default function MontagePlayer({ date, clipCount }: { date: string; clipC
       videoRef.current.muted = v === 0;
       setMuted(v === 0);
     }
-  };
+  }, []);
 
   // Download
   const handleDownload = () => {
@@ -174,7 +209,7 @@ export default function MontagePlayer({ date, clipCount }: { date: string; clipC
         ref={containerRef}
         className={`relative w-full bg-black/40 ${format === 'story' ? 'max-w-[360px] mx-auto' : ''}`}
         onMouseMove={showControlsTemporarily}
-        onMouseLeave={() => playing && !seeking && setShowControls(false)}
+        onMouseLeave={() => playing && !seekingRef.current && setShowControls(false)}
       >
         <div className={format === 'landscape' ? 'aspect-video' : ''}>
           <video
@@ -225,7 +260,6 @@ export default function MontagePlayer({ date, clipCount }: { date: string; clipC
               <div
                 ref={progressRef}
                 className="group relative h-5 flex items-center cursor-pointer mb-2"
-                onClick={handleProgressClick}
                 onMouseDown={handleProgressMouseDown}
               >
                 {/* Track background */}
@@ -233,19 +267,19 @@ export default function MontagePlayer({ date, clipCount }: { date: string; clipC
 
                 {/* Buffered */}
                 <div
-                  className="absolute top-1/2 -translate-y-1/2 h-1 rounded-full bg-white/20 group-hover:h-1.5 transition-all"
+                  className="absolute top-1/2 -translate-y-1/2 h-1 rounded-full bg-white/25 group-hover:h-1.5 transition-all left-0"
                   style={{ width: `${bufferedPct}%` }}
                 />
 
-                {/* Progress */}
+                {/* Progress fill */}
                 <div
-                  className="absolute top-1/2 -translate-y-1/2 h-1 rounded-full bg-gradient-to-r from-[#FF6B6B] to-[#FF8A65] group-hover:h-1.5 transition-all"
+                  className="absolute top-1/2 -translate-y-1/2 h-1 rounded-full bg-gradient-to-r from-[#FF6B6B] to-[#FF8A65] group-hover:h-1.5 transition-all left-0"
                   style={{ width: `${progress}%` }}
                 />
 
-                {/* Thumb */}
+                {/* Thumb dot */}
                 <div
-                  className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 h-3.5 w-3.5 rounded-full bg-white shadow-lg opacity-0 group-hover:opacity-100 transition-opacity"
+                  className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 h-3.5 w-3.5 rounded-full bg-white shadow-lg scale-0 group-hover:scale-100 transition-transform"
                   style={{ left: `${progress}%` }}
                 />
               </div>
@@ -269,7 +303,7 @@ export default function MontagePlayer({ date, clipCount }: { date: string; clipC
                 </button>
 
                 {/* Time */}
-                <span className="text-xs text-white/70 font-mono tabular-nums min-w-[72px]">
+                <span className="text-xs text-white/70 font-mono tabular-nums min-w-[72px] select-none">
                   {formatTime(currentTime)} / {formatTime(duration)}
                 </span>
 
